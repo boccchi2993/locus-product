@@ -1,0 +1,11 @@
+# 05 — npm test on the PR branch (Node v24.10.0, Windows, after npm ci && npm run build)
+suites: 1 summary line(s); PASS lines: 1654; FAIL lines: 0
+
+markdown-render.test.mjs: 51 passed, 0 failed
+---
+all 48 suites passed
+npm test exit=0
+
+fixtures:
+  node tests/fixtures/mcp-source/rebuild.mjs -> acceptance-mcp-1.0.0 verified; acceptance-mcp-port-1.0.0 verified (exit 0)
+  node tests/fixtures/mcp-source/build-github-readonly.mjs -> github-readonly verified: 5087 bytes, sha256 ba5e9cdc839e067c255d484bae23627cacaa9b62bf44bbe6c6ed64396acd3a5a (exit 0)

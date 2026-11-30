@@ -1,0 +1,11 @@
+# 03 — Which (mcp.url, credential.pathPrefix) pairs the merged stack packs (real packLocus, Product a680c976 + Harness 630b1679)
+# generated: 2026-11-30T16:24:20Z UTC
+
+REJECT | LITERAL spec: url (no slash) + pathPrefix /mcp/readonly
+         {"severity":"error","code":"package_descriptor_invalid","path":"capability.json","message":"capability github-readonly: credentials[0]: \"pathPrefix\" must start and end with \"/\" and contain none of \"..\", \"//\", \"%\", \"?\", \"#\", got \"/mcp/readonly\""}
+ACCEPT | A: url (no slash) + pathPrefix /mcp/  (1532 bytes)
+ACCEPT | B: url (WITH slash) + pathPrefix /mcp/readonly/  (1542 bytes)
+REJECT | C: url (no slash) + pathPrefix /mcp/readonly/
+         {"severity":"error","code":"package_descriptor_invalid","path":"mcp/github-readonly/mcp.json","message":"mcp github-readonly: credential \"GITHUB_READONLY_TOKEN\" binding (origin \"https://api.githubcopilot.com\", pathPrefix \"/mcp/readonly/\") does not cover the server url \"https://api.githubcopilot.com/mcp/readonly\""}
+REJECT | D: url (WITH slash) + pathPrefix /mcp/readonly
+         {"severity":"error","code":"package_descriptor_invalid","path":"capability.json","message":"capability github-readonly: credentials[0]: \"pathPrefix\" must start and end with \"/\" and contain none of \"..\", \"//\", \"%\", \"?\", \"#\", got \"/mcp/readonly\""}

@@ -1,0 +1,26 @@
+# 01 — Cloudflare Pages deployment (wrangler 4.124.0)
+# generated: 2026-11-30T16:24:14Z ; run from the Product repo root at a680c9767b824a0bb6669cb695a3f07ab46ed1fe
+# command: npx wrangler pages deploy dist --project-name locus-browser-agent-runtime --branch mcp-github-preview
+
+
+ ⛅️ wrangler 4.124.0 (update available 4.169.1)
+───────────────────────────────────────────────
+✨ Compiled Worker successfully
+Uploading... (2/14)
+Uploading... (6/14)
+Uploading... (10/14)
+Uploading... (14/14)
+✨ Success! Uploaded 12 files (2 already uploaded) (2.71 sec)
+
+✨ Uploading Functions bundle
+🌎 Deploying...
+✨ Deployment complete! Take a peek over at https://f8c2f3d8.locus-browser-agent-runtime.pages.dev
+✨ Deployment alias URL: https://mcp-github-preview.locus-browser-agent-runtime.pages.dev
+
+# npx wrangler pages deployment list --project-name locus-browser-agent-runtime  (top 3 rows; Id | Environment | Branch | Source | Deployment URL | Status)
+f8c2f3d8-e52c-4cbd-a9b3-802ab7a7dad0 | Preview | mcp-github-preview | a680c97 | https://f8c2f3d8.locus-browser-agent-runtime.pages.dev | 14 seconds ago
+50b14e06-4a78-41b7-8e88-08f7a0170223 | Production | main | e5a2942 | https://50b14e06.locus-browser-agent-runtime.pages.dev | 1 week ago
+d6ba98cb-28c6-4e5d-9a0d-68f17b11e21a | Production | main | 5b8ee4e | https://d6ba98cb.locus-browser-agent-runtime.pages.dev | 1 month ago
+
+# HTTP smoke test of the preview (no credentials)
+index.html 200 text/html; 7 referenced assets 200; POST /fetch -> 405 X-Locus-Relay-Error:1 {network_unsupported_method}; POST /proxy -> 400 X-Locus-Relay:1 (Missing X-Target-URL header)

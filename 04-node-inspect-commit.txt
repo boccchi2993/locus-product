@@ -1,0 +1,21 @@
+# 04 — Real product install path over the built archive in Node (same rig as tests/capability-install.test.mjs serviceRig); no network
+# generated earlier in the run; the token used in step 4 is the literal DUMMY string DUMMY-not-a-real-token-0000
+
+[1] inspect (what the confirm dialog is built from)
+    {"kind":"new","id":"github-readonly","version":"1.0.0","author":"locus-owner","digest":"04f9361262479217…","fileCount":4,"totalBytes":2877,"mismatched":[]}
+    components.mcps = [{"id":"github-readonly","displayName":"GitHub (read-only)","url":"https://api.githubcopilot.com/mcp/readonly","auth":"bearer","credential":{"name":"GITHUB_READONLY_TOKEN","label":"GitHub read-only token"}}]
+    components.skills = [{"id":"github-readonly","displayName":"GitHub (read-only)"}]
+    purpose mentions a token value? false
+[2] commit (the user confirmed)
+    {"id":"github-readonly","enabled":true}
+[3] after install
+    mcp state      = needs-connection   record = null
+    credential     = needs-connection
+    manager view   = {"id":"github-readonly","version":"1.0.0","enabled":true,"state":"needs-connection","skills":[{"id":"github-readonly","displayName":"GitHub (read-only)","version":"1.0.0"}],"mcps":[{"id":"github-readonly","url":"https://api.githubcopilot.com/mcp/readonly","auth":"bearer","credential":"GITHUB_READONLY_TOKEN","state":"needs-connection"}],"credentials":[{"name":"GITHUB_READONLY_TOKEN","origin":"https://api.githubcopilot.com","pathPrefix":"/mcp/","header":"authorization","scheme":"Bearer","state":"needs-connection"}]}
+[4] the user presses Connect with a token (DUMMY value here, no network)
+    mcp state      = connected   record = {"serverId":"github-readonly","capabilityId":"github-readonly","url":"https://api.githubcopilot.com/mcp/readonly","auth":"bearer","credential":"GITHUB_READONLY_TOKEN","confirmedAt":1796055068942}
+    credential     = connected   summary = {"state":"connected","hasValue":true,"last4":"0000"}
+    connection record contains the token? no
+    remembered secret row present (D12 default)? yes
+[5] the same coverage check the runtime does at send time (mcp.js resolveBearer)
+    origin equal: true   pathname startsWith pathPrefix: true   credential state connected: true
