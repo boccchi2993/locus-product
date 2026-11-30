@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "skill": {
+    "id": "github-all-readonly",
+    "version": "1.0.0",
+    "displayName": "GitHub (all tools, read-only)",
+    "description": "How to read GitHub through the github-all-readonly MCP server with the mcp command."
+  },
+  "source": "SKILL.md"
+}
