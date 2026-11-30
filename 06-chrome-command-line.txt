@@ -1,0 +1,8 @@
+# 06 — How the Chrome instance used for the run was launched
+# read-only query of the browser process (Win32_Process.CommandLine); the Windows username path is not part of it
+# generated: 2026-11-30T16:28:01Z UTC
+
+executable: C:\Program Files\Google\Chrome\Application\chrome.exe
+command line: "C:\Program Files\Google\Chrome\Application\chrome.exe" --profile-directory="Profile 1" --source-shortcut-location=taskbar
+
+# No --remote-debugging-*, --disable-web-security, --ignore-certificate-errors, --user-data-dir, --no-sandbox or similar flags.
