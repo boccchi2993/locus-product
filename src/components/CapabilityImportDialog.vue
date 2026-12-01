@@ -327,22 +327,45 @@ async function connectOneImportMcp(row, v) {
       row.done = true;
       const panel = mcpPanelRefs[row.serverId];
       if (panel) panel.clearValue();
-    } else if (result && result.kind === 'credential-rejected') {
-      row.flavor = 'credentialRejected';
-      row.error = 'The service refused this token (http-' + (result.httpStatus || 401) + '). '
-        + 'Check that it is complete, not expired and allowed for what you connected.';
-    } else if (result && result.kind === 'forbidden') {
-      row.flavor = 'credentialRejected';
-      row.error = 'The service accepted the token but does not allow this connection for it (http-403). '
-        + 'A token with more access may work.';
     } else {
-      row.error = 'The service cannot be used from Locus: ' + connectionReasonLine(row.serverId);
+      applyServerRefusal(row, result);
     }
   } catch (e) {
     row.error = e.message || String(e);
   } finally {
     importConnectBusy.value = false;
-    maybeFinishImportConnect();
+    // As before D15: a per-row Connect leaves the step open with the row
+    // reading Connected; the bottom Connect / Skip for now close it.
+  }
+}
+
+// The refusal of ONE verified server connect, applied to its row (shared
+// by the per-row connect and the settle step): credential-rejected means
+// the service DROPPED the value — the server row goes back to an editable
+// panel with the package's credentialRejected copy and the credential row
+// is reset (its old value no longer exists). forbidden keeps the value;
+// transient reasons keep the saved decision.
+function applyServerRefusal(row, result) {
+  if (result && result.kind === 'credential-rejected') {
+    row.credentialConnected = false;
+    row.flavor = 'credentialRejected';
+    row.error = 'The service refused this token (http-' + (result.httpStatus || 401) + '). '
+      + 'Check that it is complete, not expired and allowed for what you connected.';
+    for (const cred of importConnectRows.value) {
+      if (cred.name === row.credential && cred.done) {
+        cred.done = false;
+        cred.last4 = null;
+        cred.error = null;
+      }
+    }
+  } else if (result && result.kind === 'forbidden') {
+    row.flavor = 'credentialRejected';
+    row.error = 'The service accepted the token but does not allow this connection for it (http-403). '
+      + 'A token with more access may work.';
+  } else if (result && result.transient) {
+    row.done = true; // the decision stands; the first task use retries it
+  } else {
+    row.error = 'The service cannot be used from Locus: ' + connectionReasonLine(row.serverId);
   }
 }
 
@@ -358,7 +381,7 @@ async function settleImportConnect() {
       try {
         const result = await connectMcpServer(row.serverId, { token: '', remember: true });
         if (result && result.ok) row.done = true;
-        else row.error = 'The service cannot be used from Locus: ' + connectionReasonLine(row.serverId);
+        else applyServerRefusal(row, result);
       } catch (e) {
         row.error = e.message || String(e);
       }
@@ -379,10 +402,14 @@ function panelEmpty(refs, key) {
 // as the pre-D15 step did (unfilled rows never block the close).
 function maybeFinishImportConnect() {
   if (importSubmissions > 0 || importConnectBusy.value) return;
+  // A row with a visible error keeps the step OPEN — the user must see the
+  // refusal and be able to retry (the panels are empty after a rejection).
+  const errored = importConnectRows.value.some((row) => !row.done && row.error)
+    || importMcpConnectRows.value.some((row) => !row.done && row.error);
   const credLeft = importConnectRows.value.some((row) => !row.done && !panelEmpty(credPanelRefs, row.name));
   const mcpLeft = importMcpConnectRows.value.some((row) => !row.done
     && (row.credentialConnected || !panelEmpty(mcpPanelRefs, row.serverId)));
-  if (!credLeft && !mcpLeft) cancelCapabilityImport();
+  if (!errored && !credLeft && !mcpLeft) cancelCapabilityImport();
 }
 
 // The bottom Connect: every credential panel that holds a value submits

@@ -550,6 +550,13 @@ export function githubTarget() {
   return githubConnectionTarget(capabilityManager.listCapabilities());
 }
 
+// The same resolution over a provided (reactive) capabilities projection —
+// the settings card reads THIS so the card re-renders when the connection
+// reality changes.
+export function githubTargetFrom(capabilities) {
+  return githubConnectionTarget(Array.isArray(capabilities) ? capabilities : []);
+}
+
 export function githubTokenCreateUrl() {
   return GITHUB_TOKEN_CREATE_URL;
 }

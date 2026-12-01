@@ -628,13 +628,30 @@ async function main() {
       (await setInputValue('import-mcp-input-' + SERVER_ID, TEST_TOKEN)) === 'set');
     check('M-A1 per-row Connect clicked',
       (await clickTestid('import-mcp-connect-' + SERVER_ID)) === 'clicked');
-    await waitForRuntimeCondition(cdp,
+    // D15: Connect is VERIFIED against the real server (initialize +
+    // tools/list, then DELETE) before the row reads Connected — a failing
+    // verification leaves its reason on the row, so the row is dumped on
+    // a timeout.
+    const rowConnected = await waitForRuntimeCondition(cdp,
       '(' + testidExpr('import-mcp-state-' + SERVER_ID) + ' || "") === "Connected"',
-      { process: chrome, phase: 'mcp-row-connected', timeoutMs: 10000 });
-    check('M-A1 the server row reads Connected',
-      (await testidText('import-mcp-state-' + SERVER_ID)) === 'Connected');
-    check('M-A1 connecting made ZERO network requests (the handshake belongs to the first command)',
-      (await countsFetch(mcpPort)).counts.initialize === 0);
+      { process: chrome, phase: 'mcp-row-connected', timeoutMs: 15000 })
+      .then(() => true, async (e) => {
+        console.error('row on timeout: ' + await testidText('import-mcp-row-' + SERVER_ID)
+          + ' | dialog: ' + await testidText('capability-import-dialog'));
+        throw e;
+      });
+    check('M-A1 the server row reads Connected', rowConnected
+      && (await testidText('import-mcp-state-' + SERVER_ID)) === 'Connected');
+    // D15: connecting now performs exactly ONE verification handshake —
+    // initialize, the initialized notification and tools/list, each with
+    // the bearer — and disposes its session (one DELETE). The task's own
+    // handshake is separate (M-A2).
+    const connectCounts = (await countsFetch(mcpPort)).counts;
+    check('M-A1 connecting performed exactly ONE verification handshake (initialize + initialized + tools/list) and disposed it',
+      connectCounts.initialize === 1 && connectCounts.initialized === 1 && connectCounts.toolsList === 1
+      && connectCounts.deletes.length === 1 && connectCounts.unauthorized === 0
+      && connectCounts.violations.length === 0,
+      JSON.stringify(connectCounts));
     check('M-A1 Skip for now closes the step',
       (await clickTestid('capability-import-skip')) === 'clicked');
     await waitForRuntimeCondition(cdp, testidExpr('capability-import-dialog') + ' === null',
@@ -673,8 +690,9 @@ async function main() {
     check('M-A2 mcp describe carried the schema',
       (out2[2] || '').includes('"query"') && (out2[2] || '').includes('string'), (out2[2] || '').slice(0, 200));
     let c = (await countsFetch(mcpPort)).counts;
-    check('M-A2 the strict server saw the handshake (initialize + notification)',
-      c.initialize === 1 && c.initialized === 1, JSON.stringify(c));
+    // D15: ONE verification handshake at connect (M-A1) + ONE task handshake.
+    check('M-A2 the strict server saw exactly one verification handshake + one task handshake (initialize + notification each)',
+      c.initialize === 2 && c.initialized === 2, JSON.stringify(c));
     check('M-A2 NO protocol violations (bearer, Accept, session/protocol header discipline)',
       c.violations.length === 0 && c.unauthorized === 0, JSON.stringify(c.violations));
     check('M-A2 no approval card ever interrupted the mcp commands (§7 default allow)',
@@ -788,8 +806,12 @@ async function main() {
     await waitForRuntimeCondition(cdp,
       '(' + testidExpr('capability-mcp-state-' + SERVER_ID) + ' || "") === "Connected"',
       { process: chrome, phase: 'mcp-reconnected', timeoutMs: 10000 });
-    check('M-A5 the server is connected again (still zero network for connecting)',
-      (await countsFetch(mcpPort)).counts.initialize === c.initialize);
+    // D15: the reconnect is VERIFIED — exactly one more handshake, then
+    // the verification session is disposed.
+    const afterReconnect = (await countsFetch(mcpPort)).counts;
+    check('M-A5 the server is connected again (the reconnect performed exactly ONE verification handshake)',
+      afterReconnect.initialize === c.initialize + 1 && afterReconnect.deletes.length === afterReconnect.initialize,
+      'initialize=' + afterReconnect.initialize + ' before=' + c.initialize + ' deletes=' + afterReconnect.deletes.length);
     await closeSettings();
 
     // ---------- M-A6: transient failure keeps the binding ----------
@@ -979,8 +1001,10 @@ async function main() {
       sweep && !sweep.leaked && sweep.vfsFiles > 0, JSON.stringify({ files: sweep && sweep.vfsFiles, where: sweep && sweep.where }));
     check('M-A12 the page DOM is free of the token and the form answer',
       sweep && !sweep.leaked && sweep.domBytes > 0, sweep && sweep.where);
-    check('M-A12 session discipline: exactly one handshake per task AND one DELETE per established session',
-      c.initialize === 10 && c.deletes.length === c.initialize,
+    // D15: 10 task handshakes + 2 verification handshakes (the import-step
+    // connect and the M-A5 reconnect); every established session DELETEd.
+    check('M-A12 session discipline: exactly one handshake per task + one per verified connect AND one DELETE per established session',
+      c.initialize === 12 && c.deletes.length === c.initialize,
       'initialize=' + c.initialize + ' deletes=' + c.deletes.length);
 
     // summary of the server-side request counts for the report

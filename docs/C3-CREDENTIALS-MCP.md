@@ -241,3 +241,28 @@ product：
 1. 变量写法用 shell 风格的 `$NAME` / `${NAME}`，只在 curl 的请求头值里解析。
 2. 第一版凭据只来自包的声明，不支持手动添加。
 3. “始终允许”没有过期时间，只能手动 Remove。
+
+---
+
+## 12. 追记（D15，2026-12-01）：prompt 文案与连接即验证
+
+### 12.1 `credentials[].prompt`（可选）
+
+`capability.json` 的每个凭据可声明可选 `prompt`（harness 校验，PR #18）：
+
+```json
+"prompt": {
+  "firstConnect":       { "title": "…", "description": "…", "inputLabel": "…", "helpText": "…" },
+  "credentialRejected": { "title": "…", "description": "…", "inputLabel": "…", "helpText": "…" }
+}
+```
+
+- 两个场景、四个字段全部可选；纯文本，码点上限 title 80 / description 500 / inputLabel 80 / helpText 600；description/helpText 允许 LF，其余控制字符与空白串拒绝。
+- 只是文案：凭据去向、范围、保存选项、确认按钮、链接一律由 Locus 提供。缺项回退到现有 `label` / `description` 与通用文案（`src/ui/credential-format.js` 的 `credentialPromptCopy`）。
+- 不属于绑定：`credentialBindingChanged` 忽略 prompt，改文案不触发 needs-reconfirm。
+- 旧包字节不变：不带 prompt 的凭据规范化后仍是原七个键。
+- 带 prompt 的包装进不支持该字段的核心 → 导入端 `package_feature_unsupported` 诊断（D15 第 6 点）。
+
+### 12.2 连接即验证（取代 §5.2.6 的"连接不发网络请求"）
+
+有 runtime MCP 客户端的核心上，`connectMcpServer` 连接凭据后立即用任务同款客户端做 initialize → initialized → tools/list，成功才读 connected 并记录 `verifiedAt` / `toolCount`；失败分类与任务内恢复见 DECISIONS.md D15 第 3、4 点。runtime 侧的结构化报告（401 带凭据版本、403 forbidden、timeout/cors/network 探针）见 runtime PR #18。旧核心（无 `createMcpTaskClient` 导出）保持 §5.2.6 原行为。

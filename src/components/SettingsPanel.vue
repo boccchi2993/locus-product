@@ -519,7 +519,8 @@ import {
   connectCredential, disconnectCredential, reconfirmCredential,
   credentialSummary, credentialBindingRecord,
   refreshAlwaysAllowed, revokeAlwaysAllowed,
-  credentialRejected, githubTarget, githubTokenCreateUrl, connectGithub, disconnectMcpServer,
+  credentialRejected, githubTokenCreateUrl, connectGithub, disconnectMcpServer,
+  githubTargetFrom,
   mcpVerificationView, connectionReasonLine, takeSettingsSectionTarget,
   hydrateConnectionCard,
 } from '../ui/store.js';
@@ -752,7 +753,11 @@ const credentialViews = computed(() => {
 });
 
 // ---------- D15: the GitHub card (Connections section) ----------
-const github = computed(() => githubTarget());
+// Reactive on purpose: store.capabilities is the projection synced after
+// every manager change (including the built-in's registration and every
+// credential-state write), so the card and its flavor re-render when the
+// connection reality changes.
+const github = computed(() => githubTargetFrom(store.capabilities));
 const githubPanelOpen = ref(false);
 const githubBusy = ref(false);
 const githubError = ref('');

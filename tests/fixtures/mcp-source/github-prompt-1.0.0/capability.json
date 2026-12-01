@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "capability": {
+    "id": "github-prompt",
+    "version": "1.0.0",
+    "displayName": "GitHub (prompt fixture)",
+    "description": "TEST ONLY: a GitHub MCP server whose credential ships BOTH prompt scenarios (firstConnect + credentialRejected).",
+    "plugins": [],
+    "skills": ["github-prompt-skill"],
+    "mcps": ["github-prompt-server"],
+    "credentials": [{
+      "name": "GITHUB_PROMPT_TOKEN",
+      "label": "GitHub token",
+      "description": "TEST ONLY bearer for the controlled GitHub stand-in.",
+      "origin": "https://api.githubcopilot.com",
+      "pathPrefix": "/mcp/",
+      "header": "Authorization",
+      "scheme": "Bearer",
+      "prompt": {
+        "firstConnect": {
+          "title": "Connect GitHub (prompt fixture)",
+          "description": "The fixture package explains: paste a token with read-only access to your repositories.",
+          "inputLabel": "Fixture GitHub token",
+          "helpText": "Fixture help text for the first connect."
+        },
+        "credentialRejected": {
+          "title": "GitHub refused the fixture token",
+          "description": "The fixture package explains: the token was refused by the service.",
+          "inputLabel": "New fixture token",
+          "helpText": "Fixture help text for the reconnect."
+        }
+      }
+    }]
+  }
+}

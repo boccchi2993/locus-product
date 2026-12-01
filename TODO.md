@@ -220,3 +220,16 @@ compatibility requires a fresh candidate result for the precise tuple.
   - [UX-BACKLOG UX 积压](#2026-10-30-新增条目)
   - [MILESTONE-V1 里程碑](#2026-10-30-新增条目)
   - [CI-NODE24 Node 20 deprecation 警告](#2026-10-30-新增条目)
+
+## 2026-12-01 新增条目
+
+- [ ] **D15-FOLLOWUP（product）：GitHub OAuth 默认动线的恢复**
+  - 现状：DECISIONS.md D15 第 2 点。2026-12-01 实测：GitHub 授权服务器
+    `https://github.com/login/oauth` 不提供动态客户端注册（RFC 8414 元数据
+    无 `registration_endpoint`；推测端点 404/422），`/login/oauth/access_token`
+    与 `/login/device/code` 预检 404 无 CORS 头 — 浏览器内 OAuth 走不通，
+    第一版入口为访问令牌路径（面板内置 GitHub 官方 PAT 创建页链接）。
+  - 下一步：GitHub 开放 DCR 或 token 端点 CORS 后，把 OAuth 接回默认动线
+    （连接 → GitHub 授权 → 回 Locus），访问令牌路径保留为备选。
+  - 验收：真实浏览器（普通 Chrome、全新 profile）从预览 origin 完成
+    OAuth 授权回到 Locus，`initialize` 带授权令牌成功。

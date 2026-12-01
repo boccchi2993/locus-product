@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "skill": {
+    "id": "github-prompt-skill",
+    "version": "1.0.0",
+    "displayName": "GitHub prompt fixture skill",
+    "description": "TEST ONLY: how to use the fixture GitHub MCP server."
+  },
+  "source": "SKILL.md"
+}
