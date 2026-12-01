@@ -1,0 +1,118 @@
+{
+  "origin": "https://github-connect-d15.locus-browser-agent-runtime.pages.dev",
+  "at": "2026-12-01T10:48:04.982Z",
+  "passed": 22,
+  "total": 22,
+  "results": [
+    {
+      "name": "boot",
+      "ok": true,
+      "detail": "https://github-connect-d15.locus-browser-agent-runtime.pages.dev"
+    },
+    {
+      "name": "discovery.settings-card",
+      "ok": true,
+      "detail": "{\"service\":\"Service: GitHub MCP Server — GitHub's official remote server, read-only\",\"target\":\"Target: https://api.githubcopilot.com/mcp/x/all/readonly\",\"scope\":\"Scope: read-only — pull requests, issues, files and commits of the repositories you choose. Locus can read, never write.\",\"source\":\"Built into Locus — no package needed.\",\"state\":\"Not connected\"}"
+    },
+    {
+      "name": "discovery.chat-entry",
+      "ok": true,
+      "detail": "Connect GitHub…Not connected"
+    },
+    {
+      "name": "connect.panel",
+      "ok": true,
+      "detail": "{\"title\":\"Connect GitHub\",\"help\":\"GitHub (read-only):Create the token on GitHub (link below): Resource owner = you; Repository access = Only select repositories (the ones Locus may read); Permissions = Pull requests: Read-only and Contents: Read-only. Metadata is added automatically.\",\"scope\":\"Read-only: pull requests, issues, files and commits of the repositories you choose. Locus can only read, never write to GitHub.\"}"
+    },
+    {
+      "name": "connect.draft-preserved",
+      "ok": true,
+      "detail": "通过 GitHub 读取 boccchi2993/locus-product 的 PR #62：标题、状态，以及变更文件列表。"
+    },
+    {
+      "name": "oauth.prm-readable",
+      "ok": true,
+      "detail": "{\"ok\":true,\"status\":200,\"acao\":null,\"expose\":null,\"type\":\"cors\"}"
+    },
+    {
+      "name": "oauth.as-metadata-readable",
+      "ok": true,
+      "detail": "{\"ok\":true,\"status\":200,\"acao\":null,\"expose\":null,\"type\":\"cors\"}"
+    },
+    {
+      "name": "oauth.browser-blocked-evidence",
+      "ok": true,
+      "detail": "{\"blocked\":4,\"dcr\":{\"ok\":false,\"blocked\":true,\"message\":\"Failed to fetch\"},\"token\":{\"ok\":false,\"blocked\":true,\"message\":\"Failed to fetch\"},\"tokenOptions\":{\"ok\":false,\"blocked\":true,\"message\":\"Failed to fetch\"},\"deviceOptions\":{\"ok\":false,\"blocked\":true,\"message\":\"Failed to fetch\"}}"
+    },
+    {
+      "name": "oauth.mcp-endpoint-401-shape",
+      "ok": true,
+      "detail": "{\"ok\":true,\"status\":401,\"acao\":null,\"expose\":null,\"type\":\"cors\"}"
+    },
+    {
+      "name": "connect.verified-real",
+      "ok": true,
+      "detail": "{\"state\":\"Connected\",\"verified\":\"Verified · 74 tools available.\"}"
+    },
+    {
+      "name": "connect.return-to-chat",
+      "ok": true,
+      "detail": "通过 GitHub 读取 boccchi2993/locus-product 的 PR #62：标题、状态，以及变更文件列表。"
+    },
+    {
+      "name": "task.finished",
+      "ok": true,
+      "detail": "task-done"
+    },
+    {
+      "name": "task.mcp-servers-listed",
+      "ok": true,
+      "detail": "locus-github-readonly  connected  GitHub (read-only)"
+    },
+    {
+      "name": "task.tools-list-real",
+      "ok": true,
+      "detail": "actions_get  Get details about specific GitHub Actions resources.\nactions_list  Tools for listing GitHub Actions resources.\ncheck_dependency_vulnerabilities  Check a list of dependencies for known vulnerabilities using the GitHub Security Advisory Database.\ncustom_properties_read  Read custom proper"
+    },
+    {
+      "name": "task.pr-read-real",
+      "ok": true,
+      "detail": "{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"number\\\":62,\\\"title\\\":\\\"feat(mcp): C3 phase-2 product integration — MCP port, connection UI, elicitation card (§10.3 step 3)\\\",\\\"body\\\":\\\"The §10.3 step-3 landing on top of #61: wiring, UI and degrade rules, verified end-to-end in the real browser against a controlled HTTPS MCP server.\\\\n\\\\n## Inputs actually locked (verified)\\\\n\\\\n| item | SHA |\\\\n| --- | ---"
+    },
+    {
+      "name": "task.pr-files-real",
+      "ok": true,
+      "detail": "{\"content\":[{\"type\":\"text\",\"text\":\"[{\\\"filename\\\":\\\"package-lock.json\\\",\\\"status\\\":\\\"modified\\\",\\\"additions\\\":6,\\\"deletions\\\":6,\\\"changes\\\":12,\\\"patch\\\":\\\"@@ -8,8 +8,8 @@\\\\n       \\\\\\\"name\\\\\\\": \\\\\\\"locus-browser-agent-runtime\\\\\\\",\\\\n       \\\\\\\"version\\\\\\\": \\\\\\\"0.4.0\\\\\\\",\\\\n       \\\\\\\"dependencies\\\\\\\": {\\\\n-        \\\\\\\"locus-harness\\\\\\\": \\\\\\\"github:boccchi2993/locus-harness#bdb10db07a520a9b9554a72a"
+    },
+    {
+      "name": "recovery.disconnected",
+      "ok": true,
+      "detail": "Not connected"
+    },
+    {
+      "name": "recovery.card-shown",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "recovery.card-firstconnect-copy",
+      "ok": true,
+      "detail": "Connect GitHub"
+    },
+    {
+      "name": "recovery.verified-from-card",
+      "ok": true,
+      "detail": "Verified with the service — 74 tools available. Nothing was re-sent: continue when you are ready."
+    },
+    {
+      "name": "recovery.continue-new-turn",
+      "ok": true,
+      "detail": "GitHub (read-only) is connected now. Continue the task from where it stopped. Do not repeat any write operation whose result was reported as unknown — ask me before redoing it."
+    },
+    {
+      "name": "leak-sweep",
+      "ok": true,
+      "detail": "clean"
+    }
+  ]
+}

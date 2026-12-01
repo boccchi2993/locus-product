@@ -1,0 +1,43 @@
+{
+  "prm-metadata": {
+    "ok": true,
+    "status": 200,
+    "acao": null,
+    "expose": null,
+    "type": "cors"
+  },
+  "as-metadata": {
+    "ok": true,
+    "status": 200,
+    "acao": null,
+    "expose": null,
+    "type": "cors"
+  },
+  "dcr-candidate": {
+    "ok": false,
+    "blocked": true,
+    "message": "Failed to fetch"
+  },
+  "token-endpoint": {
+    "ok": false,
+    "blocked": true,
+    "message": "Failed to fetch"
+  },
+  "token-endpoint-options": {
+    "ok": false,
+    "blocked": true,
+    "message": "Failed to fetch"
+  },
+  "device-endpoint-options": {
+    "ok": false,
+    "blocked": true,
+    "message": "Failed to fetch"
+  },
+  "mcp-endpoint-unauth": {
+    "ok": true,
+    "status": 401,
+    "acao": null,
+    "expose": null,
+    "type": "cors"
+  }
+}
