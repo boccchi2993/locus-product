@@ -1083,3 +1083,29 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
 .composer-notice-cap { font-weight: 600; flex-shrink: 0; }
 .composer-notice-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .composer-notice .plus-cap-settings { flex-shrink: 0; }
+
+/* ============================================================
+   D15 — credential connect panel + in-task connection card
+   ============================================================ */
+/* The SHARED panel (settings rows, import step, in-task card): a plain
+   column; the provider's explanation is set apart from Locus's facts by a
+   soft left rule and a small label, so the user always knows who is
+   talking. Plain text interpolation only — nothing here renders markup. */
+.cred-panel { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cred-panel-compact { gap: 5px; }
+.cred-provider {
+  border-left: 2px solid var(--border); padding: 4px 0 4px 8px;
+  color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.cred-provider-label { font-weight: 600; color: var(--text); margin-right: 4px; }
+.cred-provider-text { color: var(--muted); }
+.cred-panel .capability-import-actions { margin-top: 2px; }
+.cred-panel a { color: var(--accent); overflow-wrap: anywhere; }
+.github-connect-dialog { margin-top: 8px; }
+/* In-task card: the approval-card shell with the panel inside; the body
+   is the scroll region so the actions stay reachable on small screens. */
+.connection-card { max-height: min(70vh, 640px); max-height: min(70dvh, 640px); }
+.connection-card .approval-body { min-height: 0; }
+.connection-card .cred-panel input { width: 100%; }
+.connection-card-dismissed { padding: 10px 14px; }
+.connection-card-dismissed .approval-actions { margin-top: 6px; }

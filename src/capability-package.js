@@ -56,6 +56,7 @@
 // M3c: explicit imports replace the classic lexical chain.
 import { WorkspaceAdapter, normalizeWorkspacePath } from './product/runtime-api.js';
 import {
+  harnessCapabilities,
   validateCapabilityDescriptor,
   validatePluginDescriptor,
   validateSkillDescriptor,
@@ -320,8 +321,40 @@ function normalizeDescriptor(kind, raw, logicalPath, diagnostics) {
 
 // ---------- per-kind source manifest validation ----------
 // capability.json: { schemaVersion, capability }
-function validateCapabilityManifest(parsed, logicalPath, diagnostics) {
+// The installed harness generation's feature flags a package can depend
+// on. `override` (tests, a candidate-core run) replaces the read.
+function installedHarnessFeatures(override) {
+  if (override && typeof override === 'object') return override;
+  let prompts = false;
+  try {
+    prompts = harnessCapabilities().capabilities.credentialPrompts === true;
+  } catch (e) { prompts = false; }
+  return { credentialPrompts: prompts };
+}
+
+// D15 version-compatibility diagnostic: a package that ships credential
+// prompts (credentials[].prompt) needs a harness generation that knows the
+// field; an older one refuses it with a bare "unknown field" error. The
+// check runs BEFORE the descriptor validator so the author (and the user at
+// import time) gets one clear message naming the feature and the fix.
+function checkCredentialPromptSupport(parsed, logicalPath, features, diagnostics) {
+  const creds = parsed && parsed.capability && Array.isArray(parsed.capability.credentials)
+    ? parsed.capability.credentials : [];
+  const usesPrompts = creds.some((c) => c && typeof c === 'object' && !Array.isArray(c)
+    && c.prompt !== undefined && c.prompt !== null);
+  if (usesPrompts && !(features && features.credentialPrompts === true)) {
+    diagnostics.push(packageDiagnostic('package_feature_unsupported', logicalPath,
+      'this package declares credential prompts (credentials[].prompt: firstConnect / credentialRejected copy), '
+      + 'which need a Locus core that supports them; the installed harness generation does not. '
+      + 'Update Locus, or rebuild the package without prompts.'));
+    return false;
+  }
+  return true;
+}
+
+function validateCapabilityManifest(parsed, logicalPath, diagnostics, features) {
   if (!checkSchemaVersion(parsed, logicalPath, diagnostics)) return null;
+  if (!checkCredentialPromptSupport(parsed, logicalPath, installedHarnessFeatures(features), diagnostics)) return null;
   rejectUnknownFields(parsed, ['schemaVersion', 'capability'], logicalPath,
     logicalPath, diagnostics);
   if (!isPlainObject(parsed.capability)) {
@@ -571,7 +604,7 @@ export async function validateProject(opts) {
     'capability.json', diagnostics);
   let capability = null;
   if (capParsed) {
-    capability = validateCapabilityManifest(capParsed, 'capability.json', diagnostics);
+    capability = validateCapabilityManifest(capParsed, 'capability.json', diagnostics, o.features);
   }
 
   // One-level component discovery.

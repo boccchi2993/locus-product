@@ -14,7 +14,19 @@
 //  credentialBindingChanged (defaults to the real harness export —
 //  injectable for tests).
 //
-//  Secret discipline: a key VALUE never appears in an error message,
+// Connection facts beside the state (C3 §3.2 + the GitHub first-connect /
+// credential-rejected recovery):
+//   version  — an in-memory counter bumped on EVERY connect(); the runtime
+//              reports it back on a 401 so a refusal of a request sent
+//              with a since-replaced value is recognized as stale.
+//   rejected — a DURABLE marker on the binding record (rejectedAt): the
+//              service refused the connected value. The value is dropped
+//              (memory + remembered row), the state returns to
+//              needs-connection, and after a reload the credential still
+//              reads as "must reconnect" — the UI shows the
+//              credentialRejected copy, never the first-connect one.
+//
+// Secret discipline: a key VALUE never appears in an error message,
 //  a diagnostic, or a returned record. Every value that enters memory
 //  — remembered or not — is registered as a persistence volatile
 //  secret, so `_redact` scrubs it from conversations, presentation
@@ -48,6 +60,18 @@ export function createCredentialService({ persistence, manager, harness, now } =
   // name -> key value. THE only in-memory home of secret values. The
   // runtime reads values through the credential port, never from here.
   const values = new Map();
+  // name -> credential version (bumped on every connect; restored values
+  // start at 1). Never persisted: a request cannot outlive its page.
+  const versions = new Map();
+  // name -> true while the durable record carries a rejection. Mirrors the
+  // binding records so the synchronous summary can report it.
+  const rejected = new Set();
+
+  function bumpVersion(name) {
+    const v = (versions.get(name) || 0) + 1;
+    versions.set(name, v);
+    return v;
+  }
 
   // ---------- manager views ----------
   function currentDeclaration(name) {
@@ -84,6 +108,7 @@ export function createCredentialService({ persistence, manager, harness, now } =
       scheme: declaration.scheme === undefined ? null : declaration.scheme,
       confirmedAt: clock(),
       remember: !!remember,
+      rejectedAt: null, // set when the service refused the connected value
     };
   }
 
@@ -160,7 +185,36 @@ export function createCredentialService({ persistence, manager, harness, now } =
     }
     values.set(name, trimmed);
     persistence.addVolatileSecret(trimmed);
+    bumpVersion(name);
+    rejected.delete(name);
     manager.setCredentialState(name, 'connected');
+    return summary(name);
+  }
+
+  // ---------- credential rejected by the service ----------
+  // The runtime reported a 401 for a request sent with the CURRENT
+  // version of this credential (the caller has already ruled out a stale
+  // refusal). The value is known bad: drop it from memory, from the
+  // redaction set and from the remembered row; keep the binding record
+  // with a durable rejectedAt so a reload still reads "must reconnect".
+  // Never throws for an unknown name (already unregistered → nothing to do).
+  async function markRejected(name, info) {
+    const found = currentDeclaration(name);
+    dropValue(name);
+    await deleteSecret(name);
+    const bindings = await loadBindings();
+    let changed = false;
+    for (const b of bindings) {
+      if (b.name !== name) continue;
+      b.rejectedAt = clock();
+      b.rejectedReason = info && typeof info.reason === 'string' ? info.reason : 'credential-rejected';
+      changed = true;
+    }
+    if (changed) await saveBindings(bindings);
+    if (found) {
+      rejected.add(name);
+      manager.setCredentialState(name, 'needs-connection');
+    }
     return summary(name);
   }
 
@@ -188,6 +242,8 @@ export function createCredentialService({ persistence, manager, harness, now } =
     const next = bindings.filter((b) => b.name !== name);
     next.push(record);
     await saveBindings(next);
+    bumpVersion(name);
+    rejected.delete(name);
     manager.setCredentialState(name, 'connected');
     return summary(name);
   }
@@ -200,6 +256,7 @@ export function createCredentialService({ persistence, manager, harness, now } =
   // credential state is registration-scoped).
   async function disconnect(name) {
     dropValue(name);
+    rejected.delete(name);
     await deleteSecret(name);
     const bindings = await loadBindings();
     const next = bindings.filter((b) => b.name !== name);
@@ -229,10 +286,20 @@ export function createCredentialService({ persistence, manager, harness, now } =
           if (c.state !== 'needs-connection') manager.setCredentialState(c.name, 'needs-connection');
           continue;
         }
+        if (record.rejectedAt) {
+          // The service refused this value before the reload: it stays
+          // "must reconnect" — no value is loaded, the first-connect
+          // copy is never shown for it.
+          rejected.add(c.name);
+          dropValue(c.name);
+          if (c.state !== 'needs-connection') manager.setCredentialState(c.name, 'needs-connection');
+          continue;
+        }
         if (record.remember) await loadRememberedIntoMemory(c.name);
         if (bindingChanged(record, c)) {
           manager.setCredentialState(c.name, 'needs-reconfirm');
         } else if (values.has(c.name)) {
+          if (!versions.has(c.name)) versions.set(c.name, 1);
           manager.setCredentialState(c.name, 'connected');
         } else if (c.state !== 'needs-connection') {
           manager.setCredentialState(c.name, 'needs-connection');
@@ -268,10 +335,17 @@ export function createCredentialService({ persistence, manager, harness, now } =
     for (const c of newCredentials) {
       const record = byName.get(c.name) || null;
       if (!record) continue;
+      if (record.rejectedAt) {
+        rejected.add(c.name);
+        dropValue(c.name);
+        if (c.state !== 'needs-connection') manager.setCredentialState(c.name, 'needs-connection');
+        continue;
+      }
       if (record.remember) await loadRememberedIntoMemory(c.name);
       if (bindingChanged(record, c)) {
         manager.setCredentialState(c.name, 'needs-reconfirm');
       } else if (values.has(c.name)) {
+        if (!versions.has(c.name)) versions.set(c.name, 1);
         manager.setCredentialState(c.name, 'connected');
       } else if (c.state !== 'needs-connection') {
         manager.setCredentialState(c.name, 'needs-connection');
@@ -306,6 +380,8 @@ export function createCredentialService({ persistence, manager, harness, now } =
       if (typeof v === 'string' && v) persistence.removeVolatileSecret(v);
     }
     values.clear();
+    versions.clear();
+    rejected.clear();
     const bindings = await loadBindings();
     for (const b of bindings) await deleteSecret(b.name);
     await saveBindings([]);
@@ -327,6 +403,20 @@ export function createCredentialService({ persistence, manager, harness, now } =
     };
   }
 
+  // The current version of a credential (0 = never connected here). The
+  // runtime reports it back on a 401; the Product compares it with the
+  // live version to tell a stale refusal from a current one.
+  function versionOf(name) {
+    return versions.get(name) || 0;
+  }
+
+  // Whether the durable record of a credential carries a rejection (the
+  // service refused the connected value) — the UI shows the
+  // credentialRejected copy for it, never the first-connect one.
+  function isRejected(name) {
+    return rejected.has(name);
+  }
+
   // Read-only view of the durable binding record (§3.2 shape) for the
   // needs-reconfirmation dialog: the OLD binding lines come from here,
   // the new ones from the live declaration. Metadata only — never a
@@ -342,6 +432,8 @@ export function createCredentialService({ persistence, manager, harness, now } =
       scheme: record.scheme === undefined ? null : record.scheme,
       confirmedAt: record.confirmedAt,
       remember: !!record.remember,
+      rejectedAt: record.rejectedAt || null,
+      rejectedReason: record.rejectedReason || null,
     };
   }
 
@@ -352,8 +444,8 @@ export function createCredentialService({ persistence, manager, harness, now } =
   }
 
   return {
-    connect, reconfirm, disconnect, restore,
+    connect, reconfirm, disconnect, markRejected, restore,
     afterReplace, removeForCapability, clearAll,
-    summary, valueOf, bindingRecord,
+    summary, valueOf, versionOf, isRejected, bindingRecord,
   };
 }

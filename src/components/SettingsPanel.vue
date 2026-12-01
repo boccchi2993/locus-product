@@ -97,6 +97,64 @@
           >Forget &amp; recheck image capability</button>
         </section>
 
+        <!-- D15: Connections — the services Locus talks to, found without
+             importing anything. Credentials for these live apart from the
+             model settings above. The GitHub card is THE connect entry the
+             chat and the in-task card lead back to. -->
+        <section class="settings-section" data-testid="connections-section">
+          <div class="section-label">Connections</div>
+          <div v-if="github" class="cred-item" :data-testid="'connection-' + github.server.id">
+            <div class="capability-row cred-row">
+              <span class="cred-label">GitHub</span>
+              <span class="capability-state" :data-state="githubState" data-testid="github-connection-state">{{ githubStateLabel }}</span>
+            </div>
+            <div class="hint" data-testid="github-connection-service">Service: GitHub MCP Server — GitHub's official remote server, read-only</div>
+            <div class="hint" data-testid="github-connection-target">Target: <span class="mono">{{ github.server.url }}</span></div>
+            <div class="hint" data-testid="github-connection-scope">Scope: read-only — pull requests, issues, files and commits of the repositories you choose. Locus can read, never write.</div>
+            <div v-if="github.source === 'installed'" class="hint" data-testid="github-connection-source">
+              Provided by the installed capability {{ github.capabilityDisplayName }}.
+            </div>
+            <div v-else-if="github.capabilityId === 'locus-github'" class="hint" data-testid="github-connection-source">
+              Built into Locus — no package needed.
+            </div>
+            <div v-if="githubReason" class="hint storage-notice" data-testid="github-connection-reason">{{ githubReason }}</div>
+            <div v-else-if="github.server.state === 'connected'" class="hint" data-testid="github-connection-verified">{{ githubVerifiedLine }}</div>
+            <div class="capability-row capability-import-actions">
+              <template v-if="github.server.state === 'connected'">
+                <button v-if="githubDisconnectArm" class="rail-btn danger" type="button" data-testid="github-disconnect-confirm" @click="disconnectGithubNow()">Confirm disconnect</button>
+                <button v-else class="rail-btn danger" type="button" data-testid="github-disconnect" @click="githubDisconnectArm = true">Disconnect</button>
+                <button v-if="githubVerification && !githubVerification.verifiedAt" class="rail-btn" type="button" data-testid="github-reconnect" @click="openGithubPanel()">Check again</button>
+              </template>
+              <button v-else class="rail-btn primary" type="button" data-testid="github-connect" @click="openGithubPanel()">
+                {{ githubFlavor === 'credentialRejected' ? 'Reconnect GitHub' : 'Connect GitHub' }}
+              </button>
+            </div>
+            <div v-if="githubPanelOpen" class="capability-import-dialog github-connect-dialog" data-testid="github-connect-dialog">
+              <CredentialConnectPanel
+                ref="githubPanelEl"
+                :declaration="github.credential"
+                :flavor="githubFlavor"
+                :server="{ id: github.server.id, displayName: 'GitHub (read-only)', url: github.server.url }"
+                provider-label="GitHub (read-only)"
+                scope-line="Read-only: pull requests, issues, files and commits of the repositories you choose. Locus can only read, never write to GitHub."
+                :refusal-line="githubRefusalLine"
+                :links="githubLinks"
+                fallback-title="Connect GitHub"
+                testid-prefix="github-connect"
+                :busy="githubBusy"
+                busy-label="Verifying with GitHub…"
+                :confirm-label="githubFlavor === 'credentialRejected' ? 'Reconnect' : 'Connect'"
+                :error="githubError"
+                :status="githubStatus"
+                :status-text="githubStatusText"
+                @confirm="connectGithubFromPanel"
+                @cancel="closeGithubPanel"
+              />
+            </div>
+          </div>
+          <div v-else class="hint" data-testid="github-unavailable">GitHub is not available in this Locus build.</div>
+        </section>
+
         <section class="settings-section" data-testid="capabilities-section">
           <div class="section-label">Capabilities</div>
 
@@ -113,74 +171,55 @@
                Capabilities menu can import while this panel is closed. The
                entries below trigger that same dialog. -->
 
-          <!-- C3 §3.2: the Connect dialog. One at a time. The send rule is
-               restated above the input (plain text); the value lives in one
-               ref that is cleared when the dialog closes — it never reaches
-               the store, storage or any error message. -->
+          <!-- C3 §3.2 + D15: the credential Connect dialog renders the SHARED
+               CredentialConnectPanel (the same component as the import step
+               and the in-task card): the package's prompt copy as the
+               provider's explanation, Locus's send rule, the save option
+               and the confirm button. One at a time; the typed value lives
+               only inside the panel and is cleared when the dialog closes. -->
           <div v-if="credDialog" class="capability-import-dialog" :data-testid="'credential-dialog-' + credDialog.name">
-            <div class="capability-import-title">Connect credential</div>
-            <div class="hint">{{ credentialSendLine(dialogCredential) }}</div>
-            <div class="field">
-              <label :for="'credential-key-input-' + credDialog.name">Key</label>
-              <input
-                :id="'credential-key-input-' + credDialog.name"
-                v-model="credDialogKey"
-                type="password"
-                :data-testid="'credential-input-' + credDialog.name"
-                spellcheck="false" autocomplete="off">
-            </div>
-            <label class="check-row">
-              <input v-model="credDialogRemember" type="checkbox" :data-testid="'credential-remember-' + credDialog.name">
-              Remember on this device
-            </label>
-            <div class="hint">Saved in this browser on this device. Uncheck on a shared computer.</div>
-            <div v-if="credDialog.error" class="hint storage-notice" :data-testid="'credential-dialog-error-' + credDialog.name">
-              {{ credDialog.error }}
-            </div>
-            <div class="capability-row capability-import-actions">
-              <button class="rail-btn" type="button" :data-testid="'credential-cancel-' + credDialog.name" @click="closeCredentialDialog">Cancel</button>
-              <button class="rail-btn" type="button" :disabled="credDialog.busy" :data-testid="'credential-confirm-' + credDialog.name" @click="confirmCredentialConnect">Connect</button>
-            </div>
+            <CredentialConnectPanel
+              ref="credPanelEl"
+              :declaration="dialogCredential"
+              :flavor="credDialog.flavor"
+              :provider-label="dialogProvider"
+              testid-prefix="credential"
+              :testid-suffix="'-' + credDialog.name"
+              :busy="credDialog.busy"
+              busy-label="Connecting…"
+              :confirm-label="credDialog.flavor === 'credentialRejected' ? 'Reconnect' : 'Connect'"
+              :error="credDialog.error"
+              :status="credDialog.status"
+              :status-text="credDialog.statusText"
+              @confirm="confirmCredentialConnect"
+              @cancel="closeCredentialDialog"
+            />
           </div>
 
-          <!-- C3 phase-2 §5.4: the MCP server Connect dialog (the §5.2
-               copy, minus the capability intro — the server row above
-               already names the capability). The endpoint is fixed read
-               only text: reconnecting NEVER re-confirms it. The bolded
-               sentence is rendered as its own emphasized line. The typed
-               token lives in one ref cleared on close. -->
+          <!-- C3 phase-2 §5.4 + D15: the MCP server Connect dialog — the same
+               shared panel with the server's endpoint (fixed read-only text:
+               reconnecting NEVER re-confirms it) and the §5.2 consent
+               sentence. Connect is VERIFIED against the real server before
+               the row reads Connected. -->
           <div v-if="mcpDialog" class="capability-import-dialog" :data-testid="'mcp-connect-dialog-' + mcpDialog.serverId">
-            <div class="capability-import-title">Connect external server</div>
-            <div class="hint">{{ mcpDialog.displayName }} · <span class="mono">{{ mcpDialog.url }}</span></div>
-            <div class="hint">
-              <span class="mono">{{ mcpDialog.serverId }}</span> will send requests only to
-              <span class="mono">{{ mcpDialog.url }}</span>, authenticated with credential
-              <span class="mono">${{ mcpDialog.credential }}</span> as
-              <span class="mono">Authorization: Bearer …</span>.
-            </div>
-            <div class="hint"><strong>After you connect, the model can call this server's tools in a task
-              without asking you each time.</strong></div>
-            <div class="field">
-              <label :for="'mcp-token-input-' + mcpDialog.serverId">Token</label>
-              <input
-                :id="'mcp-token-input-' + mcpDialog.serverId"
-                v-model="mcpDialogToken"
-                type="password"
-                :data-testid="'mcp-connect-input-' + mcpDialog.serverId"
-                spellcheck="false" autocomplete="off">
-            </div>
-            <label class="check-row">
-              <input v-model="mcpDialogRemember" type="checkbox" :data-testid="'mcp-connect-remember-' + mcpDialog.serverId">
-              Remember on this device
-            </label>
-            <div class="hint">Saved in this browser on this device. Uncheck on a shared computer.</div>
-            <div v-if="mcpDialog.error" class="hint storage-notice" :data-testid="'mcp-connect-error-' + mcpDialog.serverId">
-              {{ mcpDialog.error }}
-            </div>
-            <div class="capability-row capability-import-actions">
-              <button class="rail-btn" type="button" :data-testid="'mcp-connect-cancel-' + mcpDialog.serverId" @click="closeMcpDialog">Cancel</button>
-              <button class="rail-btn" type="button" :disabled="mcpDialog.busy" :data-testid="'mcp-connect-confirm-' + mcpDialog.serverId" @click="confirmMcpConnect">Connect</button>
-            </div>
+            <CredentialConnectPanel
+              ref="mcpPanelEl"
+              :declaration="mcpDialogCredential"
+              :flavor="mcpDialog.flavor"
+              :server="{ id: mcpDialog.serverId, displayName: mcpDialog.displayName, url: mcpDialog.url }"
+              :provider-label="mcpDialog.providerLabel"
+              fallback-title="Connect external server"
+              testid-prefix="mcp-connect"
+              :testid-suffix="'-' + mcpDialog.serverId"
+              :busy="mcpDialog.busy"
+              busy-label="Verifying…"
+              :confirm-label="mcpDialog.flavor === 'credentialRejected' ? 'Reconnect' : 'Connect'"
+              :error="mcpDialog.error"
+              :status="mcpDialog.status"
+              :status-text="mcpDialog.statusText"
+              @confirm="confirmMcpConnect"
+              @cancel="closeMcpDialog"
+            />
           </div>
 
           <!-- Unsupported core: everything below is hidden -->
@@ -480,8 +519,12 @@ import {
   connectCredential, disconnectCredential, reconfirmCredential,
   credentialSummary, credentialBindingRecord,
   refreshAlwaysAllowed, revokeAlwaysAllowed,
+  credentialRejected, githubTarget, githubTokenCreateUrl, connectGithub, disconnectMcpServer,
+  mcpVerificationView, connectionReasonLine, takeSettingsSectionTarget,
+  hydrateConnectionCard,
 } from '../ui/store.js';
 import { credentialSendLine } from '../ui/credential-format.js';
+import CredentialConnectPanel from './CredentialConnectPanel.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 const storageSummary = computed(() => {
@@ -499,7 +542,10 @@ const imageCapabilitySummary = computed(() => {
   return `Image input: ${c.state} · source: ${sourceLabel}`;
 });
 
-const capabilities = computed(() => store.capabilities);
+// The built-in GitHub connection (D15) has its own card under Connections;
+// it is not listed as a user-managed capability here.
+const BUILTIN_GITHUB_ID = 'locus-github';
+const capabilities = computed(() => store.capabilities.filter((c) => c.id !== BUILTIN_GITHUB_ID));
 
 // Merged package display (presentation only): a package whose load
 // succeeded is rendered inside its Capability entry — keyed by id, the
@@ -611,46 +657,70 @@ const mcpViews = computed(() => {
   return map;
 });
 
-// The ONE MCP connect dialog (§5.2's copy, reconnect flavor §5.4). The
-// typed token lives in a single ref, cleared on every close — it is
-// never copied into the store, storage or an error message. D12:
-// remember defaults to CHECKED (opt-out only).
-const mcpDialog = ref(null); // { serverId, displayName, url, credential, error, busy } | null
-const mcpDialogToken = ref('');
-const mcpDialogRemember = ref(true);
+// The ONE MCP connect dialog (§5.2's copy, reconnect flavor §5.4), rendered
+// through the SHARED panel. D12: remember defaults to CHECKED. Connect is
+// VERIFIED against the real server (initialize + tools/list) before the row
+// reads Connected; a 401 switches the dialog to the credentialRejected copy.
+const mcpDialog = ref(null); // { serverId, displayName, url, credential, providerLabel, error, busy, flavor, status, statusText } | null
+const mcpPanelEl = ref(null);
+
+const mcpDialogCredential = computed(() => {
+  if (!mcpDialog.value || !mcpDialog.value.credential) return null;
+  for (const c of store.capabilities) {
+    const decl = (c.credentials || []).find((x) => x.name === mcpDialog.value.credential);
+    if (decl) return decl;
+  }
+  return null;
+});
 
 function openMcpDialog(c, m) {
   if (!m || !m.url) return;
-  mcpDialogToken.value = '';
-  mcpDialogRemember.value = true;
+  const rejected = m.credential ? credentialRejected(m.credential) : false;
   mcpDialog.value = {
     serverId: m.id,
     displayName: m.displayName || m.id,
     url: m.url,
-    credential: m.credential || '(none)',
+    credential: m.credential || null,
+    providerLabel: m.displayName || m.id,
     error: null,
     busy: false,
+    flavor: rejected || mcpFailureReason(m.id) === 'credential-rejected' || mcpFailureReason(m.id) === 'forbidden'
+      ? 'credentialRejected' : 'firstConnect',
+    status: '', statusText: '',
   };
 }
 
 function closeMcpDialog() {
-  mcpDialog.value = null;
-  mcpDialogToken.value = ''; // the value never survives the dialog
-  mcpDialogRemember.value = true;
+  mcpDialog.value = null; // the panel unmounts and clears its value
 }
 
-async function confirmMcpConnect() {
+async function confirmMcpConnect({ value, remember }) {
   const dialog = mcpDialog.value;
   if (!dialog || dialog.busy) return;
   dialog.busy = true;
   dialog.error = null;
   try {
-    await connectMcpServer(dialog.serverId, {
-      token: mcpDialogToken.value,
-      remember: mcpDialogRemember.value,
-    });
-    closeMcpDialog();
-    refreshCapabilities();
+    const result = await connectMcpServer(dialog.serverId, { token: value, remember });
+    if (mcpPanelEl.value) mcpPanelEl.value.clearValue();
+    if (result && result.ok) {
+      // verified, or saved-but-unverified (the row then shows the
+      // transient reason and the first task use retries it).
+      closeMcpDialog();
+      refreshCapabilities();
+      return;
+    }
+    if (result && result.kind === 'credential-rejected') {
+      dialog.flavor = 'credentialRejected';
+      dialog.error = 'The service refused this token (http-' + (result.httpStatus || 401) + '). '
+        + 'Check that it is complete, not expired and allowed for what you connected.';
+    } else if (result && result.kind === 'forbidden') {
+      dialog.flavor = 'credentialRejected';
+      dialog.error = 'The service accepted the token but does not allow this connection for it (http-403). '
+        + 'A token with more access may work.';
+    } else {
+      dialog.error = 'The service cannot be used from Locus: ' + connectionReasonLine(dialog.serverId);
+    }
+    dialog.busy = false;
   } catch (e) {
     dialog.error = e.message || String(e);
     dialog.busy = false;
@@ -681,6 +751,118 @@ const credentialViews = computed(() => {
   return map;
 });
 
+// ---------- D15: the GitHub card (Connections section) ----------
+const github = computed(() => githubTarget());
+const githubPanelOpen = ref(false);
+const githubBusy = ref(false);
+const githubError = ref('');
+const githubStatus = ref('');
+const githubStatusText = ref('');
+const githubRefusalLine = ref('');
+const githubVerification = ref(null);
+const githubDisconnectArm = ref(false);
+const githubPanelEl = ref(null);
+const githubLinks = [{ label: 'Create a fine-grained personal access token on GitHub ↗', url: githubTokenCreateUrl() }];
+
+const githubFlavor = computed(() => {
+  const g = github.value;
+  if (!g) return 'firstConnect';
+  const reason = mcpFailureReason(g.server.id);
+  return (g.credential && credentialRejected(g.credential.name))
+    || reason === 'credential-rejected' || reason === 'forbidden'
+    ? 'credentialRejected' : 'firstConnect';
+});
+const githubState = computed(() => {
+  const g = github.value;
+  if (!g || !mcpConnectionsSupported()) return 'needs-connection';
+  return g.server.state;
+});
+const githubStateLabel = computed(() => {
+  if (githubState.value === 'connected') {
+    return githubVerification.value && githubVerification.value.verifiedAt
+      ? 'Connected' : 'Connected · not verified yet';
+  }
+  if (githubState.value === 'unavailable') return 'Unavailable';
+  return githubFlavor.value === 'credentialRejected' ? 'Reconnect required' : 'Not connected';
+});
+const githubReason = computed(() => {
+  const g = github.value;
+  if (!g) return '';
+  const reason = mcpFailureReason(g.server.id);
+  if (reason) return connectionReasonLine(g.server.id);
+  if (g.credential && credentialRejected(g.credential.name) && g.server.state !== 'connected') {
+    return 'GitHub rejected the saved token. Reconnect with a new one.';
+  }
+  return '';
+});
+const githubVerifiedLine = computed(() => {
+  const v = githubVerification.value;
+  if (!v || !v.verifiedAt) return 'Saved — Locus will verify the connection when a task first uses it.';
+  return 'Verified · ' + (Number.isInteger(v.toolCount) ? v.toolCount + ' tools available' : 'tools discovered') + '.';
+});
+
+// The verification facts are read beside the state (a connected server
+// may be saved-but-unverified after a transient failure).
+async function loadGithubVerification() {
+  const g = github.value;
+  if (!g) { githubVerification.value = null; return; }
+  githubVerification.value = g.server.state === 'connected' ? await mcpVerificationView(g.server.id) : null;
+}
+watch(() => store.capabilities, () => { loadGithubVerification(); }, { immediate: true, deep: false });
+
+function openGithubPanel() {
+  githubError.value = '';
+  githubStatus.value = '';
+  githubStatusText.value = '';
+  githubRefusalLine.value = '';
+  githubPanelOpen.value = true;
+}
+function closeGithubPanel() {
+  githubPanelOpen.value = false;
+}
+
+async function connectGithubFromPanel({ value, remember }) {
+  if (githubBusy.value) return;
+  githubBusy.value = true;
+  githubError.value = '';
+  githubStatus.value = '';
+  githubStatusText.value = '';
+  githubRefusalLine.value = '';
+  try {
+    const result = await connectGithub({ token: value, remember });
+    if (githubPanelEl.value) githubPanelEl.value.clearValue();
+    if (result && result.ok && result.verified) {
+      githubStatus.value = 'connected';
+      githubStatusText.value = 'Connected · ' + (result.tools ? result.tools.length : 0) + ' tools available.';
+      githubPanelOpen.value = false;
+    } else if (result && result.ok) {
+      githubPanelOpen.value = false; // saved, not verified: the row explains
+    } else if (result && result.kind === 'credential-rejected') {
+      githubRefusalLine.value = 'GitHub refused this token (http-' + (result.httpStatus || 401) + '). '
+        + 'Check that it is copied completely, not expired, and allowed for the repositories you chose.';
+    } else if (result && result.kind === 'forbidden') {
+      githubRefusalLine.value = 'GitHub accepted the token but does not allow this connection for it (http-403). '
+        + 'The token may need access to the repository involved.';
+    } else {
+      githubError.value = 'GitHub cannot be used from Locus right now: ' + connectionReasonLine(github.value ? github.value.server.id : null);
+    }
+  } catch (e) {
+    githubError.value = (e && e.message) || String(e);
+  } finally {
+    githubBusy.value = false;
+    refreshCapabilities();
+  }
+}
+
+async function disconnectGithubNow() {
+  const g = github.value;
+  if (g) {
+    try { await disconnectMcpServer(g.server.id); } catch (e) { store.storageNotice = e.message || String(e); }
+  }
+  githubDisconnectArm.value = false;
+  refreshCapabilities();
+}
+
 // The send rule, stated the same way in the row and the Connect dialog —
 // shared with the global CapabilityImportDialog (src/ui/credential-format.js).
 
@@ -710,9 +892,8 @@ function credentialOldLine(name) {
 // The ONE Connect dialog. The key lives in a single ref, cleared on every
 // close — it is never copied into the store, storage or an error message.
 // D12: remember defaults to CHECKED (opt-out only).
-const credDialog = ref(null); // { name, error, busy } | null
-const credDialogKey = ref('');
-const credDialogRemember = ref(true);
+const credDialog = ref(null); // { name, error, busy, flavor, status, statusText } | null
+const credPanelEl = ref(null);
 
 const dialogCredential = computed(() => {
   if (!credDialog.value) return null;
@@ -723,26 +904,35 @@ const dialogCredential = computed(() => {
   }
   return null;
 });
+const dialogProvider = computed(() => {
+  if (!credDialog.value) return '';
+  const c = store.capabilities.find((x) => (x.credentials || []).some((d) => d.name === credDialog.value.name));
+  return c ? (c.displayName || c.id) : '';
+});
 
 function openCredentialDialog(cred) {
-  credDialogKey.value = '';
-  credDialogRemember.value = true;
-  credDialog.value = { name: cred.name, error: null, busy: false };
+  credDialog.value = {
+    name: cred.name, error: null, busy: false,
+    // A credential the service refused gets the credentialRejected copy.
+    flavor: credentialRejected(cred.name) ? 'credentialRejected' : 'firstConnect',
+    status: '', statusText: '',
+  };
 }
 
 function closeCredentialDialog() {
-  credDialog.value = null;
-  credDialogKey.value = ''; // the value never survives the dialog
-  credDialogRemember.value = true;
+  credDialog.value = null; // the panel unmounts and clears its value
 }
 
-async function confirmCredentialConnect() {
+async function confirmCredentialConnect({ value, remember }) {
   const dialog = credDialog.value;
   if (!dialog || dialog.busy) return;
   dialog.busy = true;
   dialog.error = null;
   try {
-    await connectCredential(dialog.name, credDialogKey.value, { remember: credDialogRemember.value });
+    const s = await connectCredential(dialog.name, value, { remember });
+    if (credPanelEl.value) credPanelEl.value.clearValue();
+    dialog.status = 'connected';
+    dialog.statusText = 'Connected' + (s && s.last4 ? ' ····' + s.last4 : '');
     closeCredentialDialog();
     refreshCapabilities();
   } catch (e) {
@@ -784,11 +974,25 @@ async function removeAlwaysAllowed(policyKey) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   refreshImageCapability();
   refreshCapabilityPackages();
   refreshAlwaysAllowed();
   if (store.settingsScrollTarget) scrollToCapability(store.settingsScrollTarget);
+  // The chat entry's deep link (set before the panel opened).
+  const section = takeSettingsSectionTarget();
+  if (section) {
+    await scrollToSection(section);
+    // The GitHub panel was requested directly from chat: focus its field.
+    if (section === 'connections' && store.connectionPanelOpen) {
+      store.connectionPanelOpen = false;
+      openGithubPanel();
+      await nextTick();
+      if (githubPanelEl.value) githubPanelEl.value.focus();
+    }
+  }
+  // A pending (re)connect card of the active conversation (after a reload).
+  await hydrateConnectionCard();
 });
 
 // Composer's capability-row "Settings…" button (and any future deep link)
@@ -798,6 +1002,24 @@ onMounted(() => {
 const panelEl = ref(null);
 watch(() => store.settingsScrollTarget, (id) => {
   if (id) scrollToCapability(id);
+});
+
+// D15 deep links: scroll to a section by its testid suffix ('model' |
+// 'connections' | 'capabilities'). A target that arrives before the
+// panel opened (the chat entry sets it, then opens Settings) is consumed
+// on mount; a later one through the watch.
+async function scrollToSection(section) {
+  if (!section) return;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await nextTick();
+    const el = panelEl.value && panelEl.value.querySelector('[data-testid="' + section + '-section"]');
+    if (el) { el.scrollIntoView({ block: 'start' }); return true; }
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  return false;
+}
+watch(() => store.settingsSectionTarget, (section) => {
+  if (section) { takeSettingsSectionTarget(); scrollToSection(section); }
 });
 
 async function scrollToCapability(id) {

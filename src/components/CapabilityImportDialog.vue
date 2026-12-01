@@ -91,6 +91,12 @@
           <div v-if="importCommit.enableError" class="hint storage-notice" data-testid="capability-import-enable-error">{{ importCommit.enableError }}</div>
           <div class="capability-import-title">Connect credentials and servers</div>
           <div class="hint">This package declares credentials and external servers that are not connected yet. You can also connect them later on the capability card.</div>
+          <!-- D15: each credential row renders the SHARED CredentialConnectPanel
+               (the same component as the settings dialog and the in-task card):
+               the label and $NAME, the package's prompt copy as the provider's
+               explanation, Locus's send rule, the save option. The typed value
+               lives only inside the panel; the bottom Connect submits every
+               filled panel. -->
           <div v-for="row in importConnectRows" :key="row.name" class="cred-item"
             :data-testid="'import-credential-row-' + row.name">
             <div class="capability-row cred-row">
@@ -100,24 +106,20 @@
                 :data-testid="'import-credential-state-' + row.name">
                 {{ row.last4 ? 'Connected ····' + row.last4 : 'Connected' }}</span>
             </div>
-            <div class="hint">{{ credentialSendLine(row.decl) }}</div>
-            <div class="field">
-              <label :for="'import-credential-input-' + row.name">Key</label>
-              <input
-                :id="'import-credential-input-' + row.name"
-                v-model="row.value"
-                type="password"
-                :data-testid="'import-credential-input-' + row.name"
-                spellcheck="false" autocomplete="off">
-            </div>
-            <label class="check-row">
-              <input v-model="row.remember" type="checkbox" :data-testid="'import-credential-remember-' + row.name">
-              Remember on this device
-            </label>
-            <div class="hint">Saved in this browser on this device. Uncheck on a shared computer.</div>
-            <div v-if="row.error" class="hint storage-notice" :data-testid="'import-credential-error-' + row.name">
-              {{ row.error }}
-            </div>
+            <CredentialConnectPanel
+              v-if="!row.done"
+              :ref="(el) => setCredPanelRef(row.name, el)"
+              :declaration="row.decl"
+              flavor="firstConnect"
+              :provider-label="capabilityDisplayName"
+              testid-prefix="import-credential"
+              :testid-suffix="'-' + row.name"
+              hide-cancel
+              :busy="importConnectBusy"
+              busy-label="Connecting…"
+              :error="row.error"
+              @confirm="(v) => connectOneImportCredential(row, v)"
+            />
           </div>
           <!-- C3 phase-2 §5.2.2–5.2.6: the SAME step lists the package's
                MCP servers — display name, capability, address, the consent
@@ -133,40 +135,34 @@
                 :data-testid="'import-mcp-state-' + row.serverId">Connected</span>
             </div>
             <div class="hint">Part of capability <span class="mono">{{ row.capabilityId }}</span>.</div>
-            <div class="hint">
-              <span class="mono">{{ row.serverId }}</span> will send requests only to
-              <span class="mono">{{ row.url }}</span>, authenticated with credential
-              <span class="mono">${{ row.credential }}</span> as
-              <span class="mono">Authorization: Bearer …</span>.
-              <strong>After you connect, the model can call this server's tools in a task without asking
-              you each time.</strong>
-            </div>
             <div v-if="row.credentialConnected" class="hint"
               :data-testid="'import-mcp-uses-credential-' + row.serverId">
               Uses connected credential {{ row.credential }}<template v-if="row.last4"> (••••{{ row.last4 }})</template>.
             </div>
-            <template v-else>
-              <div class="field">
-                <label :for="'import-mcp-input-' + row.serverId">Token</label>
-                <input
-                  :id="'import-mcp-input-' + row.serverId"
-                  v-model="row.value"
-                  type="password"
-                  :data-testid="'import-mcp-input-' + row.serverId"
-                  spellcheck="false" autocomplete="off">
-              </div>
-              <label class="check-row">
-                <input v-model="row.remember" type="checkbox" :data-testid="'import-mcp-remember-' + row.serverId">
-                Remember on this device
-              </label>
-              <div class="hint">Saved in this browser on this device. Uncheck on a shared computer.</div>
-            </template>
-            <div v-if="row.error" class="hint storage-notice" :data-testid="'import-mcp-error-' + row.serverId">
-              {{ row.error }}
-            </div>
-            <div class="capability-row capability-import-actions">
-              <button class="rail-btn" type="button" :disabled="row.done || importConnectBusy || (!row.credentialConnected && !row.value.trim())"
-                :data-testid="'import-mcp-connect-' + row.serverId" @click="connectOneImportMcp(row)">Connect</button>
+            <!-- D15: the SHARED panel with the §5.2 consent sentence (its
+                 bolded MUST line) and the fixed endpoint; the per-row Connect
+                 is the panel's confirm button. Connect is VERIFIED against the
+                 real server before the row reads Connected. -->
+            <CredentialConnectPanel
+              v-if="!row.done && !row.credentialConnected"
+              :ref="(el) => setMcpPanelRef(row.serverId, el)"
+              :declaration="row.decl"
+              :flavor="row.flavor"
+              :server="{ id: row.serverId, displayName: row.displayName, url: row.url }"
+              :provider-label="row.displayName"
+              fallback-title="Connect external server"
+              testid-prefix="import-mcp"
+              :testid-suffix="'-' + row.serverId"
+              :confirm-testid="'import-mcp-connect-' + row.serverId"
+              hide-cancel
+              :busy="importConnectBusy"
+              busy-label="Verifying…"
+              :error="row.error"
+              @confirm="(v) => connectOneImportMcp(row, v)"
+            />
+            <div v-if="row.credentialConnected" class="capability-row capability-import-actions">
+              <button class="rail-btn" type="button" :disabled="row.done || importConnectBusy"
+                :data-testid="'import-mcp-connect-' + row.serverId" @click="connectOneImportMcp(row, { value: '', remember: true })">Connect</button>
             </div>
           </div>
           <div class="capability-row capability-import-actions">
@@ -193,9 +189,10 @@
 import { computed, ref, watch } from 'vue';
 import {
   store, confirmCapabilityImport, cancelCapabilityImport, connectCredential,
-  connectMcpServer, credentialSummary,
+  connectMcpServer, credentialSummary, credentialRejected, connectionReasonLine,
 } from '../ui/store.js';
 import { credentialSendLine } from '../ui/credential-format.js';
+import CredentialConnectPanel from './CredentialConnectPanel.vue';
 
 // The import dialog's summary is read through a computed so the template
 // never reaches into possibly-missing fields.
@@ -221,13 +218,27 @@ const importConnectActive = computed(() => {
   const c = store.capabilityImport;
   return !!(c && c.commit && c.connectStep);
 });
-const importConnectRows = ref([]); // { name, label, decl, value, remember, error, done, last4 }
+// { name, label, decl, error, done, last4 } — the typed value lives ONLY in
+// the row's CredentialConnectPanel (cleared when the step closes).
+const importConnectRows = ref([]);
 // C3 phase-2 §5.2: the SAME step's MCP server rows —
 // { serverId, displayName, capabilityId, url, credential, credentialConnected,
-//   last4, value, remember, error, done }. The typed values live ONLY here and
-// are cleared when the step closes.
+//   last4, decl, flavor, error, done }.
 const importMcpConnectRows = ref([]);
 const importConnectBusy = ref(false);
+const credPanelRefs = {};
+const mcpPanelRefs = {};
+function setCredPanelRef(name, el) {
+  if (el) credPanelRefs[name] = el; else delete credPanelRefs[name];
+}
+function setMcpPanelRef(serverId, el) {
+  if (el) mcpPanelRefs[serverId] = el; else delete mcpPanelRefs[serverId];
+}
+const capabilityDisplayName = computed(() => {
+  const id = store.capabilityImport && store.capabilityImport.commit && store.capabilityImport.commit.id;
+  const cap = store.capabilities.find((x) => x.id === id);
+  return cap ? (cap.displayName || cap.id) : '';
+});
 
 function openImportConnectStep() {
   const c = store.capabilityImport;
@@ -235,12 +246,13 @@ function openImportConnectStep() {
   const cap = store.capabilities.find((x) => x.id === id);
   importConnectRows.value = ((cap && cap.credentials) || [])
     .filter((d) => d.state === 'needs-connection')
-    .map((d) => ({ name: d.name, label: d.label, decl: d, value: '', remember: true, error: null, done: false, last4: null }));
+    .map((d) => ({ name: d.name, label: d.label, decl: d, error: null, done: false, last4: null }));
   importMcpConnectRows.value = ((cap && cap.mcps) || [])
     .filter((m) => m && m.url && m.state === 'needs-connection')
     .map((m) => {
       const s = m.credential ? credentialSummary(m.credential) : null;
       const credentialConnected = !!m.credential && !!s && s.state === 'connected';
+      const decl = m.credential ? ((cap.credentials || []).find((d) => d.name === m.credential) || null) : null;
       return {
         serverId: m.id,
         displayName: m.displayName || m.id,
@@ -249,8 +261,8 @@ function openImportConnectStep() {
         credential: m.credential || '(none)',
         credentialConnected,
         last4: credentialConnected ? s.last4 : null,
-        value: '',
-        remember: true,
+        decl,
+        flavor: m.credential && credentialRejected(m.credential) ? 'credentialRejected' : 'firstConnect',
         error: null,
         done: false,
       };
@@ -258,89 +270,135 @@ function openImportConnectStep() {
 }
 
 function closeImportConnectStep() {
-  importConnectRows.value = []; // the values never survive the step
+  importConnectRows.value = []; // the panels unmount and clear their values
   importMcpConnectRows.value = [];
   importConnectBusy.value = false;
+  for (const k of Object.keys(credPanelRefs)) delete credPanelRefs[k];
+  for (const k of Object.keys(mcpPanelRefs)) delete mcpPanelRefs[k];
 }
 
 watch(() => store.capabilityImport, (c) => {
   if (!c || !c.connectStep) closeImportConnectStep();
 });
 
-// One server row's Connect (§5.2.5): token (when offered) + record +
-// state → connected, all without any network. The row stays with its
-// error when the service refuses; done rows are final.
-async function connectOneImportMcp(row) {
-  if (!row || row.done || importConnectBusy.value) return;
-  if (!row.credentialConnected && !row.value.trim()) return;
-  importConnectBusy.value = true;
+// One credential row's connect: the value arrives from the row's panel
+// (confirm) and goes straight to the credential service; the panel then
+// clears its field. Only the last 4 characters are ever shown. Servers
+// secured by the credential become connectable right away.
+let importSubmissions = 0;
+
+async function connectOneImportCredential(row, v) {
+  if (!row || row.done) return;
+  importSubmissions++;
+  row.error = null;
   try {
-    row.error = null;
-    try {
-      await connectMcpServer(row.serverId, {
-        token: row.credentialConnected ? '' : row.value,
-        remember: row.remember,
-      });
-      row.done = true;
-      row.value = '';
-    } catch (e) {
-      row.error = e.message || String(e);
+    const s = await connectCredential(row.name, v.value, { remember: v.remember });
+    row.done = true;
+    row.last4 = s.last4;
+    const panel = credPanelRefs[row.name];
+    if (panel) panel.clearValue();
+    for (const m of importMcpConnectRows.value) {
+      if (!m.done && m.credential === row.name) m.credentialConnected = true;
     }
+  } catch (e) {
+    row.error = e.message || String(e);
   } finally {
-    importConnectBusy.value = false;
+    importSubmissions--;
+    await settleImportConnect();
   }
 }
 
-async function confirmImportConnect() {
-  if (importConnectBusy.value) return;
+// One server row's Connect (§5.2.5 + D15): the token connects the
+// credential, then the connection is VERIFIED against the real server
+// (initialize + tools/list) before the row reads Connected. A refused
+// token keeps the row editable with the credentialRejected copy.
+async function connectOneImportMcp(row, v) {
+  if (!row || row.done || importConnectBusy.value) return;
+  const value = v && typeof v.value === 'string' ? v.value : '';
+  if (!row.credentialConnected && !value.trim()) return;
   importConnectBusy.value = true;
   try {
-    for (const row of importConnectRows.value) {
-      if (row.done || !row.value.trim()) continue; // filled rows only
+    row.error = null;
+    const result = await connectMcpServer(row.serverId, {
+      token: row.credentialConnected ? '' : value,
+      remember: v ? v.remember : true,
+    });
+    if (result && result.ok) {
+      row.done = true;
+      const panel = mcpPanelRefs[row.serverId];
+      if (panel) panel.clearValue();
+    } else if (result && result.kind === 'credential-rejected') {
+      row.flavor = 'credentialRejected';
+      row.error = 'The service refused this token (http-' + (result.httpStatus || 401) + '). '
+        + 'Check that it is complete, not expired and allowed for what you connected.';
+    } else if (result && result.kind === 'forbidden') {
+      row.flavor = 'credentialRejected';
+      row.error = 'The service accepted the token but does not allow this connection for it (http-403). '
+        + 'A token with more access may work.';
+    } else {
+      row.error = 'The service cannot be used from Locus: ' + connectionReasonLine(row.serverId);
+    }
+  } catch (e) {
+    row.error = e.message || String(e);
+  } finally {
+    importConnectBusy.value = false;
+    maybeFinishImportConnect();
+  }
+}
+
+// Once no credential submission is in flight: servers whose credential is
+// connected get their record + verification; then maybe close the step.
+async function settleImportConnect() {
+  if (importSubmissions > 0 || importConnectBusy.value) return;
+  importConnectBusy.value = true;
+  try {
+    for (const row of importMcpConnectRows.value) {
+      if (row.done || !row.credentialConnected) continue;
       row.error = null;
       try {
-        const s = await connectCredential(row.name, row.value, { remember: row.remember });
-        row.done = true;
-        row.last4 = s.last4;
-        row.value = ''; // only the last 4 characters are ever shown
+        const result = await connectMcpServer(row.serverId, { token: '', remember: true });
+        if (result && result.ok) row.done = true;
+        else row.error = 'The service cannot be used from Locus: ' + connectionReasonLine(row.serverId);
       } catch (e) {
-        // The service never puts the value in an error message; the row
-        // stays editable while the rows that succeeded stay connected.
         row.error = e.message || String(e);
       }
-    }
-    for (const row of importMcpConnectRows.value) {
-      if (row.done) continue;
-      if (row.credentialConnected) {
-        // The credential is in: only the record + the state flip remain.
-        row.error = null;
-        try {
-          await connectMcpServer(row.serverId, { token: '', remember: row.remember });
-          row.done = true;
-        } catch (e) {
-          row.error = e.message || String(e);
-        }
-      } else if (row.value.trim()) {
-        row.error = null;
-        try {
-          await connectMcpServer(row.serverId, { token: row.value, remember: row.remember });
-          row.done = true;
-          row.value = '';
-        } catch (e) {
-          row.error = e.message || String(e);
-        }
-      }
-    }
-    // Every filled row either connected or reported its own error — close
-    // only when nothing is left to retry.
-    if (importConnectRows.value.every((row) => row.done || !row.value.trim())
-      && importMcpConnectRows.value.every((row) => row.done || row.credentialConnected
-        || !row.value.trim())) {
-      cancelCapabilityImport();
     }
   } finally {
     importConnectBusy.value = false;
   }
+  maybeFinishImportConnect();
+}
+
+// A row with nothing typed in its panel.
+function panelEmpty(refs, key) {
+  const panel = refs[key];
+  return !panel || typeof panel.hasValue !== 'function' || !panel.hasValue();
+}
+
+// Every row either connected or holds nothing to connect — close exactly
+// as the pre-D15 step did (unfilled rows never block the close).
+function maybeFinishImportConnect() {
+  if (importSubmissions > 0 || importConnectBusy.value) return;
+  const credLeft = importConnectRows.value.some((row) => !row.done && !panelEmpty(credPanelRefs, row.name));
+  const mcpLeft = importMcpConnectRows.value.some((row) => !row.done
+    && (row.credentialConnected || !panelEmpty(mcpPanelRefs, row.serverId)));
+  if (!credLeft && !mcpLeft) cancelCapabilityImport();
+}
+
+// The bottom Connect: every credential panel that holds a value submits
+// itself (each emits confirm → connectOneImportCredential); the settle
+// step then connects the servers whose credential is connected.
+function confirmImportConnect() {
+  if (importConnectBusy.value || importSubmissions > 0) return;
+  let any = false;
+  for (const row of importConnectRows.value) {
+    const panel = credPanelRefs[row.name];
+    if (!row.done && panel && typeof panel.hasValue === 'function' && panel.hasValue()) {
+      any = true;
+      panel.submit();
+    }
+  }
+  if (!any) void settleImportConnect();
 }
 
 function skipImportConnect() {

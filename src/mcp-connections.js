@@ -21,6 +21,21 @@
 //  needs-connection; the comparison is plain string equality because
 //  package validation pins every url to exactly one canonical spelling.
 //
+//  Connect-then-verify (the GitHub first-connect follow-up): a connect
+//  that has a verifier runs the REAL protocol interaction (initialize +
+//  tools/list, see src/product/mcp-verify.js) BEFORE the state flips to
+//  connected — a 401 marks the credential rejected (durable), a 403 keeps
+//  the server reconnectable with reason 'forbidden', a transient failure
+//  keeps the user's decision (record written, verifiedAt null, the
+//  transient reason noted), a protocol refusal makes the server
+//  unavailable. Without a verifier the legacy decision-only connect runs
+//  unchanged.
+//
+//  Pending connection cards: the "this conversation must (re)connect
+//  <server>" fact is durable (meta key `mcpPendingConnections`, by
+//  conversation id) so a reload keeps showing that a reconnect is
+//  required; it is cleared when the server connects or the user dismisses.
+//
 //  State discipline: every harness state write goes through the SAME
 //  entry the store uses (manager.setMcpState — setMcpConnectionState is
 //  store.setMcpConnectionState's call; an injectable `setState` lets the
@@ -32,6 +47,8 @@
 
 // `meta` key holding the durable connection records.
 const CONNECTIONS_KEY = 'mcpConnections';
+// `meta` key holding the per-conversation pending connection cards.
+const PENDING_KEY = 'mcpPendingConnections';
 
 export function createMcpConnectionService({ persistence, manager, credentials, setState, now } = {}) {
   if (!persistence) throw new Error('createMcpConnectionService requires a persistence port');
@@ -110,7 +127,49 @@ export function createMcpConnectionService({ persistence, manager, credentials, 
       auth: mcp.auth,
       credential: mcp.credential,
       confirmedAt: clock(),
+      // verifiedAt: set when the real protocol interaction + tool
+      // discovery succeeded for THIS record; null while the decision is
+      // saved but not yet verified (a transient failure at verify time).
+      verifiedAt: null,
+      toolCount: null,
     };
+  }
+
+  // The §5.1 record shape (metadata only — never a value).
+  function recordView(r) {
+    return {
+      serverId: r.serverId,
+      capabilityId: r.capabilityId,
+      url: r.url,
+      auth: r.auth,
+      credential: r.credential,
+      confirmedAt: r.confirmedAt,
+    };
+  }
+
+  // The verification facts of one record, beside the §5.1 shape:
+  // { verifiedAt, toolCount } — verifiedAt null means "decision saved,
+  // the real handshake has not succeeded for this record yet".
+  async function verification(serverId) {
+    const r = (await loadRecords()).find((x) => x.serverId === serverId);
+    if (!r) return null;
+    return {
+      verifiedAt: r.verifiedAt === undefined ? null : r.verifiedAt,
+      toolCount: r.toolCount === undefined ? null : r.toolCount,
+    };
+  }
+
+  async function dropRecord(serverId) {
+    const records = await loadRecords();
+    const next = records.filter((r) => r.serverId !== serverId);
+    if (next.length !== records.length) await saveRecords(next);
+  }
+
+  async function saveRecord(rec) {
+    const records = await loadRecords();
+    const next = records.filter((r) => r.serverId !== rec.serverId);
+    next.push(rec);
+    await saveRecords(next);
   }
 
   // ---------- C3 phase-2 §5.2 — connect ----------
@@ -143,6 +202,97 @@ export function createMcpConnectionService({ persistence, manager, credentials, 
     reasons.delete(serverId);
     writeState(serverId, 'connected');
     return record(serverId);
+  }
+
+  // ---------- connect-then-verify ----------
+  // The connect the UI uses when a verifier is available. The token (when
+  // given) is connected FIRST — the runtime resolves it through the
+  // credential port at send time — then the verifier runs the real
+  // handshake + tools/list; only a verified success reads connected.
+  // Returns { ok, verified, kind?, reason?, httpStatus?, record?, tools? }.
+  async function connectVerified(serverId, opts) {
+    const o = opts || {};
+    const found = currentDeclaration(serverId);
+    if (!found) throw new Error('unknown server: ' + serverId);
+    const { capabilityId, mcp } = found;
+    if (mcp.url === undefined) {
+      throw new Error('server ' + serverId + ' declares no endpoint (unavailable); update its package');
+    }
+    if (!credentialService) {
+      throw new Error('the credential service is unavailable; cannot connect server ' + serverId);
+    }
+    const token = typeof o.token === 'string' ? o.token.trim() : '';
+    if (token.length) {
+      await credentialService.connect(mcp.credential, token, { remember: o.remember });
+    } else if (!hasCredentialValue(mcp.credential)) {
+      throw new Error('credential ' + mcp.credential + ' is not connected; provide its token to connect server ' + serverId);
+    }
+    const verify = typeof o.verify === 'function' ? o.verify : null;
+    if (!verify) {
+      // A runtime without the client factory: the decision-only connect.
+      const rec = await connect(serverId, { token: '', remember: o.remember });
+      return { ok: true, verified: false, record: rec, tools: [] };
+    }
+    reasons.delete(serverId);
+    let outcome;
+    try {
+      outcome = await verify({
+        id: serverId, displayName: mcp.displayName, url: mcp.url,
+        auth: mcp.auth, credential: mcp.credential,
+      });
+    } catch (e) {
+      outcome = { ok: false, kind: 'unreachable', reason: 'network', transient: true,
+        message: e && e.message ? String(e.message) : String(e) };
+    }
+    if (outcome && outcome.ok === true) {
+      const rec = recordFor(serverId, capabilityId, mcp);
+      rec.verifiedAt = clock();
+      const tools = Array.isArray(outcome.tools) ? outcome.tools : [];
+      rec.toolCount = Number.isInteger(outcome.toolCount) ? outcome.toolCount : tools.length;
+      await saveRecord(rec);
+      reasons.delete(serverId);
+      writeState(serverId, 'connected');
+      return { ok: true, verified: true, record: recordView(rec), tools };
+    }
+    const kind = outcome && outcome.kind ? String(outcome.kind) : 'unreachable';
+    const reasonToken = outcome && outcome.reason ? String(outcome.reason) : kind;
+    const httpStatus = outcome && Number.isFinite(outcome.httpStatus) ? outcome.httpStatus : null;
+    if (kind === 'credential-rejected') {
+      // The service refused the value the user just gave: the credential
+      // is marked rejected (its value dropped, durable marker kept), the
+      // server returns to needs-connection with the refusal as reason.
+      await dropRecord(serverId);
+      if (typeof credentialService.markRejected === 'function') {
+        await credentialService.markRejected(mcp.credential, { reason: 'credential-rejected', httpStatus: 401 });
+      }
+      reasons.set(serverId, 'credential-rejected');
+      writeState(serverId, 'needs-connection');
+      return { ok: false, verified: false, kind, reason: outcome.reason || null, httpStatus };
+    }
+    if (kind === 'forbidden') {
+      // Accepted value, refused server: nothing to re-enter unless the
+      // user wants to try a token with more access — stay reconnectable.
+      await dropRecord(serverId);
+      reasons.set(serverId, 'forbidden');
+      writeState(serverId, 'needs-connection');
+      return { ok: false, verified: false, kind, reason: 'forbidden', httpStatus };
+    }
+    if (outcome && outcome.transient === true) {
+      // The decision stands; the handshake just did not complete. Keep
+      // the record (unverified) and the transient reason: the first use
+      // in a task retries it.
+      const rec = recordFor(serverId, capabilityId, mcp);
+      await saveRecord(rec);
+      reasons.set(serverId, reasonToken);
+      writeState(serverId, 'connected');
+      return { ok: false, verified: false, kind, reason: reasonToken, transient: true, record: recordView(rec) };
+    }
+    // Protocol / handshake refusal: the address is not a usable MCP
+    // server for this declaration.
+    await dropRecord(serverId);
+    reasons.set(serverId, reasonToken);
+    writeState(serverId, 'unavailable');
+    return { ok: false, verified: false, kind: 'unavailable', reason: reasonToken, httpStatus };
   }
 
   // ---------- C3 phase-2 §5.7 — disconnect ----------
@@ -281,6 +431,8 @@ export function createMcpConnectionService({ persistence, manager, credentials, 
   async function clearAll() {
     reasons.clear();
     await saveRecords([]);
+    pendingCache = new Map();
+    await savePending();
     for (const { mcp } of declaredServers()) {
       if (mcp.url === undefined) {
         reasons.set(mcp.id, 'no-endpoint');
@@ -296,14 +448,41 @@ export function createMcpConnectionService({ persistence, manager, credentials, 
   async function record(serverId) {
     const r = (await loadRecords()).find((x) => x.serverId === serverId);
     if (!r) return null;
-    return {
-      serverId: r.serverId,
-      capabilityId: r.capabilityId,
-      url: r.url,
-      auth: r.auth,
-      credential: r.credential,
-      confirmedAt: r.confirmedAt,
-    };
+    return recordView(r);
+  }
+
+  // ---------- pending connection cards (durable, by conversation) ----------
+  // In-memory cache of the durable map; loaded on first use.
+  let pendingCache = null;
+  async function loadPending() {
+    if (pendingCache) return pendingCache;
+    const row = await persistence.get('meta', PENDING_KEY);
+    const cards = row && row.cards && typeof row.cards === 'object' ? row.cards : {};
+    pendingCache = new Map(Object.entries(cards).filter(([, c]) => c && typeof c === 'object' && typeof c.serverId === 'string'));
+    return pendingCache;
+  }
+  async function savePending() {
+    const cards = {};
+    for (const [id, c] of (pendingCache || new Map())) cards[id] = c;
+    await persistence.put('meta', { key: PENDING_KEY, cards });
+  }
+  async function setPendingCard(conversationId, card) {
+    const map = await loadPending();
+    map.set(String(conversationId), Object.assign({}, card, { at: clock() }));
+    await savePending();
+    return map.get(String(conversationId));
+  }
+  async function clearPendingCard(conversationId) {
+    const map = await loadPending();
+    if (map.delete(String(conversationId))) await savePending();
+  }
+  async function pendingCard(conversationId) {
+    const map = await loadPending();
+    return map.get(String(conversationId)) || null;
+  }
+  async function allPendingCards() {
+    const map = await loadPending();
+    return [...map.entries()].map(([conversationId, card]) => Object.assign({ conversationId }, card));
   }
 
   // The most recent failure reason (in-memory only, §5.5) or null.
@@ -321,8 +500,9 @@ export function createMcpConnectionService({ persistence, manager, credentials, 
   }
 
   return {
-    connect, disconnect, restore,
+    connect, connectVerified, disconnect, restore,
     afterReplace, afterRelock, removeForCapability, clearAll,
-    record, reason, setReason,
+    record, verification, reason, setReason,
+    setPendingCard, clearPendingCard, pendingCard, allPendingCards,
   };
 }

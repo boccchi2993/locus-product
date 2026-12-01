@@ -11,8 +11,8 @@
     "test": "node tests/run-unit.cjs"
   },
   "dependencies": {
-    "locus-harness": "github:boccchi2993/locus-harness#630b167916e64b9a9a7312f49254016dcede68a5",
-    "locus-runtime": "github:boccchi2993/locus-runtime#d215c0d92eeb4fc294b1b702c7e2f5af984c0ffb",
+    "locus-harness": "github:boccchi2993/locus-harness#577ce0c3d0784efa8331be111e6190f7798d5d9e",
+    "locus-runtime": "github:boccchi2993/locus-runtime#03017465cf22211a7aace44b375ba8b4029ebfad",
     "vue": "^3.5.13"
   },
   "devDependencies": {

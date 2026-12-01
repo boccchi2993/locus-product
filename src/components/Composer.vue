@@ -137,6 +137,22 @@
             </svg>
             <span>Mount folder</span>
           </button>
+          <!-- D15: the ONE GitHub connect entry, reachable from the chat.
+               Opens Settings › Connections › GitHub (the same card the
+               in-task card and the settings page lead to); the draft stays
+               in the composer — Settings is an overlay — and a verified
+               connect returns here. Pure navigation. -->
+          <button v-if="github" class="plus-item" type="button" role="menuitem" data-menu-level="1"
+            data-testid="plus-connect-github"
+            @mouseenter="plainEnter(1)" @click="closeMenu(); openGithubConnect('chat')">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3">
+              <circle cx="8" cy="8" r="6"/>
+              <path d="M8 2v12M2 8h12" opacity=".0"/>
+              <path d="M7.5 14c0-2 0-3-.6-3.6C4 10 3.3 7.6 4.6 6.2c-.3-.8-.2-1.5.1-2.1.9.1 1.6.5 2.1 1a5 5 0 0 1 2.4 0c.5-.5 1.2-.9 2.1-1 .3.6.4 1.3.1 2.1 1.3 1.4.6 3.8-2.3 4.2-.6.6-.6 1.6-.6 3.6"/>
+            </svg>
+            <span>{{ github.server.state === 'connected' ? 'GitHub connected · manage' : (githubFlavor === 'credentialRejected' ? 'Reconnect GitHub…' : 'Connect GitHub…') }}</span>
+            <span class="capability-state" :data-state="github.server.state">{{ githubStateText }}</span>
+          </button>
           <!-- the cascade root: opens the Capabilities panel (level 2) -->
           <div class="plus-anchor">
             <button class="plus-item" type="button" role="menuitem" data-menu-level="1"
@@ -353,7 +369,13 @@
       <div v-for="n in sendNotices" :key="n.id" class="composer-notice-row">
         <span class="composer-notice-cap">@{{ n.id }}</span>
         <span class="composer-notice-text">needs a connection before it can run in this task</span>
-        <button class="plus-cap-settings" type="button"
+        <!-- D15: a mentioned capability whose GitHub server is not connected
+             gets the ONE connect entry right here (same card as Settings);
+             other capabilities keep their settings deep link. -->
+        <button v-if="noticeGithubServer(n.id)" class="plus-cap-settings" type="button"
+          :data-testid="'composer-mention-notice-connect-' + n.id"
+          :aria-label="'Connect GitHub for ' + n.id" @click="openGithubConnect('chat')">Connect GitHub…</button>
+        <button v-else class="plus-cap-settings" type="button"
           :data-testid="'composer-mention-notice-settings-' + n.id"
           :aria-label="'Open settings for ' + n.id" @click="openCapabilitySettings(n.id)">Settings…</button>
       </div>
@@ -366,6 +388,7 @@
 import { ref, reactive, computed, nextTick, watch, onBeforeUnmount } from 'vue';
 import {
   store, submitWithMentions, cancelTask, togglePlusMenu,
+  githubTarget, openGithubConnect, credentialRejected,
   uploadFiles, removeAttachment, mountFolder,
   beginCapabilityImportFromBytes, beginCapabilityImportFromPath,
   openCapabilitySettings, listDownloadLocusFiles,
@@ -609,9 +632,38 @@ const locusFiles = ref([]);
 let openTimer = null;
 let closeTimer = null;
 
+// The built-in GitHub connection (D15) is reached through the menu's own
+// "Connect GitHub…" entry, not as a mentionable capability row.
 const capRows = computed(() => (store.capabilities || []).slice()
+  .filter((c) => c.id !== 'locus-github')
   .sort((a, b) => ((b.enabled ? 1 : 0) - (a.enabled ? 1 : 0))
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+
+// ---------- D15: the GitHub entry ----------
+const github = computed(() => githubTarget());
+const githubFlavor = computed(() => {
+  const g = github.value;
+  if (!g) return 'firstConnect';
+  return (g.credential && credentialRejected(g.credential.name)) ? 'credentialRejected' : 'firstConnect';
+});
+const githubStateText = computed(() => {
+  const g = github.value;
+  if (!g) return '';
+  return { connected: 'Connected', unavailable: 'Unavailable', 'needs-connection': 'Not connected' }[g.server.state] || g.server.state;
+});
+// The mentioned capability's GitHub server id (when it declares one and
+// it is not connected) — drives the inline "Connect GitHub…" entry.
+function noticeGithubServer(capabilityId) {
+  const g = github.value;
+  if (!g || g.capabilityId !== capabilityId || g.server.state === 'connected') return null;
+  return g.server.id;
+}
+
+// Returning from the GitHub connect (chat origin): the composer takes
+// focus again; the draft was never touched.
+watch(() => store.composerFocusRequest, () => {
+  nextTick(() => { if (ta.value && typeof ta.value.focus === 'function') ta.value.focus(); });
+});
 
 function stateText(c) {
   if (!c.enabled) return 'not enabled';
