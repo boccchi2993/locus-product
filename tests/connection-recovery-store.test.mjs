@@ -3,9 +3,9 @@
 // fetch stub for the MCP server): the full chain a task's `mcp` command
 // takes through the Product port and the store's connection handlers.
 //
-//   S1  at boot the built-in GitHub connection is registered (enabled,
-//       needs-connection) and is the GitHub target; after an installed
-//       GitHub capability appears it steps aside
+//   S1  a blank Locus registers NOTHING: no connection entries, no
+//       built-in GitHub, no guidance skill (D15 revised: entries come
+//       only from installed capability declarations)
 //   S2  connectMcpServer VERIFIES: real initialize + tools/list through
 //       the runtime client, verification facts recorded, no card raised
 //   S3  a 401 in a task: the runtime reports the credential version; the
@@ -23,7 +23,10 @@
 //       reconnectable (needs-connection / forbidden) with the card
 //   S7  503 / cors / timeout: transient reasons only — no card, state kept
 //   S8  never connected: the card uses the package's firstConnect copy
-//   S9  the token never reaches the conversation or the home files
+//   S9  the token never reaches the conversation or the home files; the
+//       entries follow import/uninstall: a REAL import adds its entries
+//       (two same-origin servers stay two), uninstalling clears the
+//       entries, the in-memory card and the durable pending record
 //
 // Run: node tests/connection-recovery-store.test.mjs
 
@@ -119,28 +122,20 @@ async function runMcpTask(label) {
 
 // ---------------------------------------------------------------------------
 {
-  section('S1 built-in GitHub connection at boot');
-  const t0 = ui.githubTarget();
-  check('S1 at boot the GitHub target is the built-in connection',
-    !!t0 && t0.source === 'builtin' && t0.capabilityId === 'locus-github' && t0.server.url === 'https://api.githubcopilot.com/mcp/x/all/readonly'
-    && t0.server.state === 'needs-connection' && t0.credential && t0.credential.prompt.firstConnect.title === 'Connect GitHub',
-    JSON.stringify(t0 && { source: t0.source, id: t0.capabilityId, url: t0.server.url, state: t0.server.state }));
-  const builtin = ui.capabilityManager.listCapabilities().find((c) => c.id === 'locus-github');
-  check('S1 the built-in is registered + enabled (state needs-connection) with its credential declared',
-    !!builtin && builtin.enabled === true && builtin.state === 'needs-connection'
-    && builtin.credentials.length === 1 && builtin.credentials[0].name === 'LOCUS_GITHUB_READONLY_TOKEN'
-    && builtin.credentials[0].state === 'needs-connection');
-  check('S1 ensureBuiltinGithub is idempotent',
-    (await ui.ensureBuiltinGithub()).source === 'builtin'
-    && ui.capabilityManager.listCapabilities().filter((c) => c.id === 'locus-github').length === 1);
-  const env = ui.capabilityManager.buildTaskEnvironment();
-  check('S1 the built-in is in the task environment (server + guidance skill)',
-    env.mcps.some((m) => m.id === 'locus-github-readonly')
-    && env.capabilities.find((c) => c.id === 'locus-github').skillPaths.length === 1,
-    JSON.stringify(env.capabilities.find((c) => c.id === 'locus-github')));
-  const tokenUrl = ui.githubTokenCreateUrl();
-  check('S1 the token creation entry is GitHub\'s official page',
-    tokenUrl.indexOf('https://github.com/settings/personal-access-tokens/new') === 0 && tokenUrl.indexOf('Locus') !== -1);
+  section('S1 a blank Locus has NO connection entries and NO built-in GitHub');
+  const blank = ui.connectionEntriesFrom(ui.store.capabilities);
+  check('S1 at boot no capability is registered and the entry list is empty',
+    ui.capabilityManager.listCapabilities().length === 0 && ui.store.capabilities.length === 0
+    && blank.length === 0, JSON.stringify(blank));
+  check('S1 nothing GitHub-shaped exists anywhere (no builtin connection, no special entry)',
+    !ui.capabilityManager.listCapabilities().some((c) => c.id === 'locus-github')
+    && !ui.capabilityManager.isPackage('locus-github')
+    && !JSON.stringify(ui.store.capabilities).includes('github'));
+  const env0 = ui.capabilityManager.buildTaskEnvironment();
+  check('S1 the blank task environment declares no server and no guidance skill',
+    env0.mcps.length === 0 && env0.capabilities.length === 0);
+  check('S1 the chat deep link helpers exist without a target (pure navigation, no state)',
+    ui.store.connectionPanelServerId === null && ui.store.connectionReturn === 'settings');
 }
 
 // install the test capability (replaces catalogs → the built-in steps out of the picture)
@@ -345,7 +340,7 @@ await ui.enableCapability('acme-cap');
 
 // ---------------------------------------------------------------------------
 {
-  section('S9 leak sweep + an installed GitHub capability takes over');
+  section('S9 leak sweep + import/uninstall drive the entries and the pending state');
   let homeText = '';
   try {
     const walk = async (dir) => {
@@ -359,20 +354,86 @@ await ui.enableCapability('acme-cap');
   check('S9 neither token appears in the conversations or the home files',
     wholeConversationText().indexOf(TOKEN) === -1 && wholeConversationText().indexOf(TOKEN2) === -1
     && homeText.indexOf(TOKEN) === -1 && homeText.indexOf(TOKEN2) === -1);
-  // an installed capability declaring a GitHub server becomes THE GitHub connection
-  ui.injectCapabilityCatalogs({
-    capabilities: [
-      MCP_CAP,
-      { id: 'gh-pkg', version: '1.0.0', displayName: 'GH Pkg', description: 'TEST ONLY.', plugins: [], skills: [], mcps: ['gh-pkg-server'],
-        credentials: [{ name: 'GH_PKG_TOKEN', label: 't', description: 'd', origin: 'https://api.githubcopilot.com', pathPrefix: '/mcp/', header: 'Authorization', scheme: 'Bearer' }] },
+
+  // The installed acme-cap produces entries from its declaration; the
+  // connect entry subset is exactly its unconnected server.
+  const entries = ui.connectionEntriesFrom(ui.store.capabilities);
+  check('S9 the installed capability generates its entry by capability id + server id',
+    entries.length === 1 && entries[0].capabilityId === 'acme-cap' && entries[0].serverId === 'acmedocs'
+    && entries[0].url === MCP_URL && entries[0].credentialName === 'ACME_TOKEN');
+  check('S9 the connectable subset is the unconnected server; after a verified connect it leaves the subset',
+    ui.connectableEntriesFrom(ui.store.capabilities).length === 1
+    && (await ui.connectMcpServer('acmedocs', { token: TOKEN, remember: true })).verified === true
+    && ui.connectableEntriesFrom(ui.store.capabilities).length === 0
+    && ui.connectionEntriesFrom(ui.store.capabilities)[0].state === 'connected');
+  await ui.disconnectMcpServer('acmedocs');
+  await ui.disconnectCredential('ACME_TOKEN');
+
+  // A REAL import of a GitHub-shaped package adds its entries; TWO servers
+  // on the SAME origin stay separate entries with separate connections.
+  const { buildFixturePackage } = await import('./helpers/locus-fixtures.mjs');
+  const GH_ORIGIN = 'https://api.githubcopilot.com';
+  const GH_URL = GH_ORIGIN + '/mcp/x/all/readonly';
+  const GH_CRED = {
+    name: 'GH_PKG_TOKEN', label: 'GitHub token', description: 'TEST ONLY.',
+    origin: GH_ORIGIN, pathPrefix: '/mcp/', header: 'Authorization', scheme: 'Bearer',
+    prompt: {
+      firstConnect: { title: 'Connect GitHub (pkg)', description: 'The package explains the token.', inputLabel: 'GitHub token', helpText: 'Fine-grained, read-only.' },
+      credentialRejected: { title: 'GitHub rejected the token (pkg)', description: 'Expired or revoked.', inputLabel: 'New GitHub token', helpText: 'Make a new one.' },
+    },
+  };
+  const ghBytes = await buildFixturePackage({
+    id: 'gh-pkg', displayName: 'GH Pkg', description: 'TEST ONLY GitHub-shaped package.',
+    credentials: [GH_CRED],
+    mcps: [
+      { id: 'gh-readonly', displayName: 'GH Read-only', url: GH_URL, credential: 'GH_PKG_TOKEN' },
+      { id: 'gh-issues', displayName: 'GH Issues', url: GH_ORIGIN + '/mcp/x/issues/readonly', credential: 'GH_PKG_TOKEN' },
     ],
-    plugins: [], skills: [],
-    mcps: [MCP_DESCRIPTOR, { id: 'gh-pkg-server', displayName: 'GH', description: 'd', url: 'https://api.githubcopilot.com/mcp/readonly', auth: 'bearer', credential: 'GH_PKG_TOKEN' }],
   });
-  const t = await ui.ensureBuiltinGithub();
-  check('S9 with an installed GitHub capability the target switches to it and the built-in is not registered',
-    !!t && t.source === 'installed' && t.capabilityId === 'gh-pkg'
-    && !ui.capabilityManager.listCapabilities().some((c) => c.id === 'locus-github'));
+  await ui.beginCapabilityImportFromBytes(ghBytes, 'gh-pkg-1.0.0.locus');
+  check('S9 the import inspected the GitHub-shaped package', !!ui.store.capabilityImport && !!ui.store.capabilityImport.summary);
+  await ui.confirmCapabilityImport();
+  // The dialog stays open on its connect step (the package declares a
+  // needs-connection credential); the entries exist from the commit on.
+  check('S9 the import committed (capability registered, connect step offered)',
+    !!ui.store.capabilityImport && ui.store.capabilityImport.commit
+    && ui.store.capabilityImport.commit.id === 'gh-pkg' && ui.store.capabilityImport.connectStep === true
+    && !!ui.capabilityManager.listCapabilities().find((c) => c.id === 'gh-pkg'));
+  ui.store.capabilityImport = null; // the user closed the dialog (D12 step)
+  const ghEntries = ui.connectionEntriesFrom(ui.store.capabilities).filter((e) => e.capabilityId === 'gh-pkg');
+  check('S9 two same-origin servers from one package are TWO separate entries',
+    ghEntries.length === 2
+    && ghEntries.map((e) => e.serverId).sort().join(',') === 'gh-issues,gh-readonly'
+    && ghEntries.every((e) => e.url.startsWith(GH_ORIGIN + '/mcp/'))
+    && ghEntries.every((e) => {
+      const cred = ui.connectionCredentialFor(e.serverId, ui.store.capabilities);
+      return e.flavor === 'firstConnect' && cred && cred.prompt.firstConnect.title === 'Connect GitHub (pkg)';
+    }),
+    JSON.stringify(ghEntries.map((e) => e.serverId)));
+
+  // Raise the in-task card for one of the two servers (the task hits the
+  // unconnected server → the pending card), then uninstall and confirm
+  // the card AND its durable pending record are gone with the entries.
+  resetServer('ok');
+  model.calls.length = 0;
+  model.queue = [turn(null, [toolCall('c1', 'mcp tools gh-readonly')]), turn('card shown')];
+  await ui.submit('use gh-readonly');
+  const ghCard = ui.store.connectionCard;
+  check('S9 the uninstalled-to-be server raised its card (pending record written)',
+    !!ghCard && ghCard.serverId === 'gh-readonly' && ghCard.status === 'pending'
+    && (await ui.pendingConnectionCard(ui.store.liveConversationId)).serverId === 'gh-readonly',
+    JSON.stringify(ghCard));
+  await ui.uninstallCapabilityPackage('gh-pkg');
+  check('S9 uninstall removes the capability\'s entries',
+    ui.connectionEntriesFrom(ui.store.capabilities).filter((e) => e.capabilityId === 'gh-pkg').length === 0
+    && !ui.capabilityManager.listCapabilities().some((c) => c.id === 'gh-pkg'));
+  check('S9 uninstall clears the in-memory card that pointed at the removed server',
+    ui.store.connectionCard === null);
+  check('S9 uninstall clears the durable pending record of the removed server',
+    (await ui.pendingConnectionCard(ui.store.liveConversationId)) === null);
+  const acmeAfter = ui.connectionEntriesFrom(ui.store.capabilities);
+  check('S9 the OTHER capability\'s entry and pending state are untouched by the uninstall',
+    acmeAfter.length === 1 && acmeAfter[0].serverId === 'acmedocs');
 }
 
 globalThis.fetch = realFetch;

@@ -19,8 +19,11 @@
 //       handler and returns its boolean
 //   R6  prompt copy fallbacks (package copy wins; absent → label /
 //       generic; fromPackage attribution) and the reason texts
-//   R7  the built-in GitHub package registers with the real manager and
-//       an installed GitHub capability wins the target
+//   R7  the STANDALONE GitHub .locus package: both delivery copies byte-
+//       equal, official endpoint + binding + both prompt scenarios, the
+//       REAL import pipeline accepts it, and the connect entries are
+//       generated from installed declarations only (same-origin servers
+//       stay separate)
 //   R8  a prompt-carrying package against a harness generation without
 //       credentialPrompts gets the explicit version diagnostic
 //
@@ -43,7 +46,6 @@ const portMod = await import('../src/product/mcp-port.js');
 const credPortMod = await import('../src/product/credential-port.js');
 const verifyMod = await import('../src/product/mcp-verify.js');
 const formatMod = await import('../src/ui/credential-format.js');
-const builtinMod = await import('../src/product/builtin-connections.js');
 const pkgMod = await import('../src/capability-package.js');
 
 const TOKEN = 'unit-token-7c1d9e3f5a2b';
@@ -512,56 +514,128 @@ const mcpState = (r) => r.manager.listCapabilities()[0].mcps.find((m) => m.id ==
 }
 
 // ---------------------------------------------------------------------------
-// R7 — the built-in GitHub package
+// R7 — the STANDALONE GitHub package (D15 revised: no built-in connection)
 // ---------------------------------------------------------------------------
 {
-  section('R7 built-in GitHub connection');
-  check('R7 the endpoint is the official read-only all-toolset URL',
-    builtinMod.GITHUB_READONLY_URL === 'https://api.githubcopilot.com/mcp/x/all/readonly'
-    && builtinMod.GITHUB_TOKEN_CREATE_URL.indexOf('https://github.com/settings/personal-access-tokens/new') === 0);
-  check('R7 isGithubMcpUrl recognizes GitHub MCP endpoints only',
-    builtinMod.isGithubMcpUrl(builtinMod.GITHUB_READONLY_URL) && builtinMod.isGithubMcpUrl('https://api.githubcopilot.com/mcp/readonly')
-    && !builtinMod.isGithubMcpUrl('https://api.githubcopilot.com/other') && !builtinMod.isGithubMcpUrl('https://github.com/mcp/x')
-    && !builtinMod.isGithubMcpUrl('http://api.githubcopilot.com/mcp/x') && !builtinMod.isGithubMcpUrl('not a url'));
-  const files = new Map();
-  const instances = {
-    readBytes: async (p) => { const b = files.get(p); if (!b) { const e = new Error('nf'); e.name = 'NotFoundError'; throw e; } return b; },
-    writeBytes: async (p, b) => { files.set(p, b.slice()); },
-    removeDir: async (p) => { for (const k of [...files.keys()]) if (k.startsWith(p)) files.delete(k); },
-    stat: async (p) => (files.has(p) ? { kind: 'file', size: files.get(p).length } : null),
-  };
-  const manager = new harnessApi.CapabilityManager({ sources: new harnessApi.SkillSourceStore(), instances });
-  check('R7 no GitHub target before registration', builtinMod.githubConnectionTarget(manager.listCapabilities()) === null);
-  await manager.registerPackage(builtinMod.builtinGithubPackage());
-  check('R7 the package registers with the REAL manager (descriptor + binding rules pass)', manager.isPackage('locus-github'));
-  const state = await manager.enable('locus-github');
-  check('R7 enabling resolves (needs-connection until the user connects)', state === 'needs-connection');
+  section('R7 the standalone GitHub .locus package');
+  const { readFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const repoArtifact = new URL('../packages/github-readonly/locus-github-1.0.0.locus', import.meta.url);
+  const downloadArtifact = new URL('../public/downloads/locus-github-1.0.0.locus', import.meta.url);
+  const bytes = await readFile(repoArtifact);
+  const twin = await readFile(downloadArtifact);
+  check('R7 the package exists in BOTH delivery copies with identical bytes (repo artifact = preview download)',
+    bytes.length > 0 && bytes.equals(twin));
+  void join;
+
+  const archiveMod = await import('../src/locus-archive.js');
+  const read = await archiveMod.readLocusArchive(bytes);
+  check('R7 the archive reads back through the product reader',
+    read.ok === true && read.files.has('capability.json'), read.ok ? '' : JSON.stringify(read.diagnostics));
+  const capJson = JSON.parse(new TextDecoder().decode(read.files.get('capability.json')));
+  const cap = capJson.capability;
+  const cred = cap.credentials[0];
+  check('R7 the declared endpoint is the official read-only all-toolset URL',
+    cap.id === 'locus-github' && cap.mcps.length === 1 && cap.mcps[0] === 'locus-github-readonly');
+  check('R7 the credential binds LOCUS_GITHUB_READONLY_TOKEN to the official origin under /mcp/',
+    cred.name === 'LOCUS_GITHUB_READONLY_TOKEN' && cred.origin === 'https://api.githubcopilot.com'
+    && cred.pathPrefix === '/mcp/' && cred.header === 'Authorization' && cred.scheme === 'Bearer');
+  const mcpJson = JSON.parse(new TextDecoder().decode(read.files.get('mcp/locus-github-readonly/mcp.json')));
+  check('R7 the server declares the official read-only endpoint with the binding',
+    mcpJson.mcp.url === 'https://api.githubcopilot.com/mcp/x/all/readonly'
+    && mcpJson.mcp.auth === 'bearer' && mcpJson.mcp.credential === 'LOCUS_GITHUB_READONLY_TOKEN'
+    && mcpJson.mcp.displayName === 'GitHub (read-only)');
+  check('R7 the package ships BOTH prompt scenarios (firstConnect + credentialRejected)',
+    cred.prompt && cred.prompt.firstConnect && cred.prompt.firstConnect.title === 'Connect GitHub'
+    && cred.prompt.credentialRejected && cred.prompt.credentialRejected.title === 'GitHub rejected the token');
+  check('R7 the firstConnect copy explains how to create the read-only token',
+    /Fine-grained personal access tokens/.test(cred.prompt.firstConnect.helpText)
+    && /Pull requests: Read-only/.test(cred.prompt.firstConnect.helpText)
+    && /Contents: Read-only/.test(cred.prompt.firstConnect.helpText)
+    && /Only select repositories/.test(cred.prompt.firstConnect.helpText));
+  const copy = formatMod.credentialPromptCopy(cred, 'credentialRejected');
+  check('R7 the credentialRejected copy names GitHub and is package-attributed',
+    copy.title === 'GitHub rejected the token' && copy.fromPackage.title);
+  const skillMd = new TextDecoder().decode(read.files.get('skills/locus-github/SKILL.md'));
+  check('R7 the guidance skill tells the model to stop at the connect card and use only mcp commands',
+    /needs-connection/.test(skillMd) && /mcp tools locus-github-readonly/.test(skillMd)
+    && /Never curl api\.github\.com/.test(skillMd));
+
+  // The REAL import pipeline accepts the delivered bytes (the same path
+  // the user's normal import flow runs).
+  const svcMod = await import('../src/capability-packages.js');
+  const extMod = await import('../src/extensions.js');
+  const persistence = new persistenceMod.PersistenceService();
+  const home = runtimeApi.createMemoryWorkspace({ name: 'home', dirs: ['.skills'] });
+  const manager = new harnessApi.CapabilityManager({
+    catalogs: {
+      capabilities: harnessApi.CAPABILITY_CATALOG, plugins: harnessApi.PLUGIN_CATALOG,
+      skills: harnessApi.SKILL_CATALOG, mcps: harnessApi.MCP_CATALOG,
+    },
+    sources: new harnessApi.SkillSourceStore(),
+    instances: new extMod.SkillInstanceStorage({ resolveHome: () => home }),
+  });
+  const credentials = credMod.createCredentialService({ persistence, manager });
+  const mcp = mcpMod.createMcpConnectionService({ persistence, manager, credentials });
+  const install = svcMod.createCapabilityPackages({ persistence, manager, credentials, mcp });
+  const summary = await install.inspect(new Uint8Array(bytes));
+  check('R7 the REAL import inspect passes the delivered bytes',
+    summary.ok === true && summary.id === 'locus-github' && summary.version === '1.0.0',
+    summary.ok ? '' : JSON.stringify(summary.diagnostics));
+  check('R7 the import confirmation carries the endpoint (the connect entry the user is about to get)',
+    Array.isArray(summary.components.mcps) && summary.components.mcps.some((m) => m.id === 'locus-github-readonly'
+      && m.url === 'https://api.githubcopilot.com/mcp/x/all/readonly'
+      && m.credential && m.credential.name === 'LOCUS_GITHUB_READONLY_TOKEN'),
+    JSON.stringify(summary.components.mcps || []));
+  const commit = await install.commit(summary.token);
+  check('R7 the commit registers and enables the capability (state needs-connection until connected)',
+    commit && commit.enabled === true
+    && manager.listCapabilities().find((c) => c.id === 'locus-github').state === 'needs-connection');
   const env = manager.buildTaskEnvironment();
-  check('R7 the task environment carries the server and the guidance skill',
-    env.mcps.length === 1 && env.mcps[0].url === builtinMod.GITHUB_READONLY_URL
-    && env.capabilities[0].skillPaths.length === 1 && env.capabilities[0].skillPaths[0].indexOf('locus-github.skill') !== -1,
+  check('R7 the task environment carries the official endpoint and the guidance skill',
+    env.mcps.length === 1 && env.mcps[0].url === 'https://api.githubcopilot.com/mcp/x/all/readonly'
+    && env.capabilities[0].skillPaths.length === 1
+    && env.capabilities[0].skillPaths[0].indexOf('locus-github.skill') !== -1,
     JSON.stringify(env.capabilities[0]));
-  const t = builtinMod.githubConnectionTarget(manager.listCapabilities());
-  check('R7 the target is the built-in with its credential and prompts',
-    t && t.source === 'builtin' && t.capabilityId === 'locus-github' && t.server.id === 'locus-github-readonly'
-    && t.credential.name === 'LOCUS_GITHUB_READONLY_TOKEN' && t.credential.pathPrefix === '/mcp/'
-    && t.credential.prompt && t.credential.prompt.firstConnect && t.credential.prompt.credentialRejected);
-  const copy = formatMod.credentialPromptCopy(t.credential, 'credentialRejected');
-  check('R7 the built-in credentialRejected copy names GitHub', copy.title === 'GitHub rejected the token' && copy.fromPackage.title);
-  // an installed GitHub capability wins
-  await manager.registerPackage({
-    capability: capability({ id: 'gh-pkg', mcps: ['gh-pkg-server'], credentials: [{
-      name: 'GH_PKG_TOKEN', label: 't', description: 'd', origin: 'https://api.githubcopilot.com', pathPrefix: '/mcp/', header: 'Authorization', scheme: 'Bearer',
+
+  // The connect ENTRIES are generated from the installed declarations —
+  // and nothing exists before an import (no built-in, no special case).
+  const entriesMod = await import('../src/ui/connection-entries.js');
+  const ctx = { reasonOf: () => null, isRejected: () => false };
+  check('R7 no entries at all before an import (blank Locus has no GitHub anywhere)',
+    entriesMod.connectionEntries([], ctx).length === 0
+    && entriesMod.connectableEntries(manager.listCapabilities()).length === 1);
+  const entries = entriesMod.connectionEntries(manager.listCapabilities(), ctx);
+  check('R7 the installed package produces ONE entry located by capability id + server id',
+    entries.length === 1 && entries[0].capabilityId === 'locus-github'
+    && entries[0].serverId === 'locus-github-readonly' && entries[0].url === 'https://api.githubcopilot.com/mcp/x/all/readonly'
+    && entries[0].state === 'needs-connection' && entries[0].flavor === 'firstConnect');
+  // two servers on the SAME origin stay two separate entries
+  const secondManager = new harnessApi.CapabilityManager({
+    catalogs: { capabilities: harnessApi.CAPABILITY_CATALOG, plugins: harnessApi.PLUGIN_CATALOG, skills: harnessApi.SKILL_CATALOG, mcps: harnessApi.MCP_CATALOG },
+    sources: new harnessApi.SkillSourceStore(), instances: null,
+  });
+  await secondManager.registerPackage({
+    capability: capability({ id: 'gh-two', mcps: ['gh-a', 'gh-b'], credentials: [{
+      name: 'GH2_TOKEN', label: 't', description: 'd', origin: 'https://api.githubcopilot.com', pathPrefix: '/mcp/', header: 'Authorization', scheme: 'Bearer',
     }] }),
     plugins: [], skills: [],
-    mcps: [{ id: 'gh-pkg-server', displayName: 'GH', description: 'd', url: 'https://api.githubcopilot.com/mcp/readonly', auth: 'bearer', credential: 'GH_PKG_TOKEN' }],
-  });
-  const t2 = builtinMod.githubConnectionTarget(manager.listCapabilities());
-  check('R7 an installed capability\'s GitHub server wins the target',
-    t2 && t2.source === 'installed' && t2.capabilityId === 'gh-pkg' && t2.server.url === 'https://api.githubcopilot.com/mcp/readonly');
-  const noPrompt = capability({ id: 'x', noPrompt: true });
-  check('R7 a GitHub capability without prompts still resolves (credential present, no prompt key)',
-    !Object.prototype.hasOwnProperty.call(noPrompt.credentials[0], 'prompt') || noPrompt.credentials[0].prompt === undefined);
+    mcps: [
+      { id: 'gh-a', displayName: 'GH A', description: 'd', url: 'https://api.githubcopilot.com/mcp/x/all/readonly', auth: 'bearer', credential: 'GH2_TOKEN' },
+      { id: 'gh-b', displayName: 'GH B', description: 'd', url: 'https://api.githubcopilot.com/mcp/x/all/readonly', flavorNote: true, auth: 'bearer', credential: 'GH2_TOKEN' },
+    ],
+  }).catch(() => {});
+  await secondManager.enable('gh-two').catch(() => {});
+  const two = entriesMod.connectionEntries(secondManager.listCapabilities(), ctx)
+    .filter((e) => e.capabilityId === 'gh-two');
+  check('R7 two servers on the SAME origin are two separate entries (nothing collapses them)',
+    two.length === 2 && two[0].serverId === 'gh-a' && two[1].serverId === 'gh-b');
+  const rejectedCtx = { reasonOf: (id) => (id === 'gh-b' ? 'forbidden' : null), isRejected: () => false };
+  check('R7 the flavor follows the refusal reason (credentialRejected for a refused server)',
+    entriesMod.connectionEntries(secondManager.listCapabilities(), rejectedCtx)
+      .find((e) => e.serverId === 'gh-b').flavor === 'credentialRejected'
+    && entriesMod.connectionEntries(secondManager.listCapabilities(), rejectedCtx)
+      .find((e) => e.serverId === 'gh-a').flavor === 'firstConnect');
 }
 
 // ---------------------------------------------------------------------------
