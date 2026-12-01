@@ -97,62 +97,78 @@
           >Forget &amp; recheck image capability</button>
         </section>
 
-        <!-- D15: Connections — the services Locus talks to, found without
-             importing anything. Credentials for these live apart from the
-             model settings above. The GitHub card is THE connect entry the
-             chat and the in-task card lead back to. -->
+        <!-- D15 revised: Connections — the external servers of the INSTALLED
+             capability packages, generated from their declarations (there
+             is NO built-in connection and no per-service special case).
+             One card per server, located by capability id + server id;
+             servers sharing one origin stay separate cards. Credentials
+             for these live apart from the model settings above. This is
+             the section the chat entry and the in-task card lead back to. -->
         <section class="settings-section" data-testid="connections-section">
           <div class="section-label">Connections</div>
-          <div v-if="github" class="cred-item" :data-testid="'connection-' + github.server.id">
+          <div v-for="conn in connections" :key="conn.serverId" class="cred-item"
+            :data-testid="'connection-' + conn.serverId">
             <div class="capability-row cred-row">
-              <span class="cred-label">GitHub</span>
-              <span class="capability-state" :data-state="githubState" data-testid="github-connection-state">{{ githubStateLabel }}</span>
+              <span class="cred-label">{{ conn.serverDisplayName }}</span>
+              <span class="capability-state" :data-state="conn.state"
+                :data-testid="'connection-state-' + conn.serverId">{{ connectionStateLabel(conn) }}</span>
             </div>
-            <div class="hint" data-testid="github-connection-service">Service: GitHub MCP Server — GitHub's official remote server, read-only</div>
-            <div class="hint" data-testid="github-connection-target">Target: <span class="mono">{{ github.server.url }}</span></div>
-            <div class="hint" data-testid="github-connection-scope">Scope: read-only — pull requests, issues, files and commits of the repositories you choose. Locus can read, never write.</div>
-            <div v-if="github.source === 'installed'" class="hint" data-testid="github-connection-source">
-              Provided by the installed capability {{ github.capabilityDisplayName }}.
+            <div class="hint" :data-testid="'connection-capability-' + conn.serverId">
+              Capability: {{ conn.capabilityDisplayName }} (@{{ conn.capabilityId }})<template v-if="!conn.capabilityEnabled"> — not added</template>
             </div>
-            <div v-else-if="github.capabilityId === 'locus-github'" class="hint" data-testid="github-connection-source">
-              Built into Locus — no package needed.
-            </div>
-            <div v-if="githubReason" class="hint storage-notice" data-testid="github-connection-reason">{{ githubReason }}</div>
-            <div v-else-if="github.server.state === 'connected'" class="hint" data-testid="github-connection-verified">{{ githubVerifiedLine }}</div>
+            <div class="hint" :data-testid="'connection-target-' + conn.serverId">Target: <span class="mono">{{ conn.url }}</span></div>
+            <div v-if="connectionReasonFor(conn)" class="hint storage-notice"
+              :data-testid="'connection-reason-' + conn.serverId">{{ connectionReasonFor(conn) }}</div>
+            <div v-else-if="conn.state === 'connected'" class="hint"
+              :data-testid="'connection-verified-' + conn.serverId">{{ verifiedLine(conn) }}</div>
             <div class="capability-row capability-import-actions">
-              <template v-if="github.server.state === 'connected'">
-                <button v-if="githubDisconnectArm" class="rail-btn danger" type="button" data-testid="github-disconnect-confirm" @click="disconnectGithubNow()">Confirm disconnect</button>
-                <button v-else class="rail-btn danger" type="button" data-testid="github-disconnect" @click="githubDisconnectArm = true">Disconnect</button>
-                <button v-if="githubVerification && !githubVerification.verifiedAt" class="rail-btn" type="button" data-testid="github-reconnect" @click="openGithubPanel()">Check again</button>
+              <template v-if="conn.state === 'connected'">
+                <button v-if="disconnectArmId === conn.serverId" class="rail-btn danger" type="button"
+                  :data-testid="'connection-disconnect-confirm-' + conn.serverId"
+                  @click="disconnectConnectionNow(conn.serverId)">Confirm disconnect</button>
+                <button v-else class="rail-btn danger" type="button"
+                  :data-testid="'connection-disconnect-' + conn.serverId"
+                  @click="disconnectArmId = conn.serverId">Disconnect</button>
+                <button v-if="verifications[conn.serverId] && !verifications[conn.serverId].verifiedAt"
+                  class="rail-btn" type="button"
+                  :data-testid="'connection-recheck-' + conn.serverId"
+                  @click="openConnectionPanel(conn.serverId)">Check again</button>
               </template>
-              <button v-else class="rail-btn primary" type="button" data-testid="github-connect" @click="openGithubPanel()">
-                {{ githubFlavor === 'credentialRejected' ? 'Reconnect GitHub' : 'Connect GitHub' }}
+              <button v-else-if="conn.state !== 'unavailable'" class="rail-btn primary" type="button"
+                :data-testid="'connection-connect-' + conn.serverId" @click="openConnectionPanel(conn.serverId)">
+                {{ conn.flavor === 'credentialRejected' ? 'Reconnect' : 'Connect' }}
               </button>
             </div>
-            <div v-if="githubPanelOpen" class="capability-import-dialog github-connect-dialog" data-testid="github-connect-dialog">
+            <!-- The ONE connect dialog of this card: the SHARED panel — the
+                 package's prompt copy as the provider's explanation, Locus
+                 controls destination, save option and confirm. One open at
+                 a time; the typed value lives only inside the panel. -->
+            <div v-if="panelServerId === conn.serverId" class="capability-import-dialog connection-connect-dialog"
+              :data-testid="'connection-connect-dialog-' + conn.serverId">
               <CredentialConnectPanel
-                ref="githubPanelEl"
-                :declaration="github.credential"
-                :flavor="githubFlavor"
-                :server="{ id: github.server.id, displayName: 'GitHub (read-only)', url: github.server.url }"
-                provider-label="GitHub (read-only)"
-                scope-line="Read-only: pull requests, issues, files and commits of the repositories you choose. Locus can only read, never write to GitHub."
-                :refusal-line="githubRefusalLine"
-                :links="githubLinks"
-                fallback-title="Connect GitHub"
-                testid-prefix="github-connect"
-                :busy="githubBusy"
-                busy-label="Verifying with GitHub…"
-                :confirm-label="githubFlavor === 'credentialRejected' ? 'Reconnect' : 'Connect'"
-                :error="githubError"
-                :status="githubStatus"
-                :status-text="githubStatusText"
-                @confirm="connectGithubFromPanel"
-                @cancel="closeGithubPanel"
+                :ref="(el) => setConnPanelEl(conn.serverId, el)"
+                :declaration="conn.credential"
+                :flavor="conn.flavor"
+                :server="{ id: conn.serverId, displayName: conn.serverDisplayName, url: conn.url }"
+                :provider-label="conn.serverDisplayName"
+                :refusal-line="panelRefusalLine"
+                :fallback-title="'Connect ' + conn.serverDisplayName"
+                testid-prefix="connection"
+                :testid-suffix="'-' + conn.serverId"
+                :busy="panelBusy"
+                busy-label="Verifying…"
+                :confirm-label="conn.flavor === 'credentialRejected' ? 'Reconnect' : 'Connect'"
+                :error="panelError"
+                :status="panelStatus"
+                :status-text="panelStatusText"
+                @confirm="confirmConnectionConnect"
+                @cancel="closeConnectionPanel"
               />
             </div>
           </div>
-          <div v-else class="hint" data-testid="github-unavailable">GitHub is not available in this Locus build.</div>
+          <div v-if="!connections.length" class="hint" data-testid="connections-empty">
+            No external connections. A capability package that declares one puts its connect entry here.
+          </div>
         </section>
 
         <section class="settings-section" data-testid="capabilities-section">
@@ -519,8 +535,8 @@ import {
   connectCredential, disconnectCredential, reconfirmCredential,
   credentialSummary, credentialBindingRecord,
   refreshAlwaysAllowed, revokeAlwaysAllowed,
-  credentialRejected, githubTokenCreateUrl, connectGithub, disconnectMcpServer,
-  githubTargetFrom,
+  credentialRejected, connectServerFromPanel, disconnectMcpServer,
+  connectionEntriesFrom, connectionCredentialFor,
   mcpVerificationView, connectionReasonLine, takeSettingsSectionTarget,
   hydrateConnectionCard,
 } from '../ui/store.js';
@@ -543,10 +559,9 @@ const imageCapabilitySummary = computed(() => {
   return `Image input: ${c.state} · source: ${sourceLabel}`;
 });
 
-// The built-in GitHub connection (D15) has its own card under Connections;
-// it is not listed as a user-managed capability here.
-const BUILTIN_GITHUB_ID = 'locus-github';
-const capabilities = computed(() => store.capabilities.filter((c) => c.id !== BUILTIN_GITHUB_ID));
+// D15 revised: there is no built-in connection — every capability in the
+// projection is a user-managed one.
+const capabilities = computed(() => store.capabilities);
 
 // Merged package display (presentation only): a package whose load
 // succeeded is rendered inside its Capability entry — keyed by id, the
@@ -752,119 +767,139 @@ const credentialViews = computed(() => {
   return map;
 });
 
-// ---------- D15: the GitHub card (Connections section) ----------
+// ---------- D15 revised: the Connections cards (from installed declarations) ----------
 // Reactive on purpose: store.capabilities is the projection synced after
-// every manager change (including the built-in's registration and every
-// credential-state write), so the card and its flavor re-render when the
-// connection reality changes.
-const github = computed(() => githubTargetFrom(store.capabilities));
-const githubPanelOpen = ref(false);
-const githubBusy = ref(false);
-const githubError = ref('');
-const githubStatus = ref('');
-const githubStatusText = ref('');
-const githubRefusalLine = ref('');
-const githubVerification = ref(null);
-const githubDisconnectArm = ref(false);
-const githubPanelEl = ref(null);
-const githubLinks = [{ label: 'Create a fine-grained personal access token on GitHub ↗', url: githubTokenCreateUrl() }];
+// every manager change (import, uninstall, enable, every credential-state
+// write), so cards appear and disappear with the declarations and their
+// flavor re-renders when the connection reality changes. The prompt copy
+// rides on each entry's credential declaration.
+const connections = computed(() => connectionEntriesFrom(store.capabilities).map((e) => ({
+  ...e,
+  credential: connectionCredentialFor(e.serverId, store.capabilities),
+})));
 
-const githubFlavor = computed(() => {
-  const g = github.value;
-  if (!g) return 'firstConnect';
-  const reason = mcpFailureReason(g.server.id);
-  return (g.credential && credentialRejected(g.credential.name))
-    || reason === 'credential-rejected' || reason === 'forbidden'
-    ? 'credentialRejected' : 'firstConnect';
-});
-const githubState = computed(() => {
-  const g = github.value;
-  if (!g || !mcpConnectionsSupported()) return 'needs-connection';
-  return g.server.state;
-});
-const githubStateLabel = computed(() => {
-  if (githubState.value === 'connected') {
-    return githubVerification.value && githubVerification.value.verifiedAt
-      ? 'Connected' : 'Connected · not verified yet';
+// The verification facts of connected servers ({ verifiedAt, toolCount }
+// by server id) — read beside the state; a connected server may be
+// saved-but-unverified after a transient failure.
+const verifications = ref({});
+watch(() => store.capabilities, (caps) => {
+  const next = {};
+  for (const conn of connections.value) {
+    if (conn.state === 'connected') next[conn.serverId] = verifications.value[conn.serverId] || null;
   }
-  if (githubState.value === 'unavailable') return 'Unavailable';
-  return githubFlavor.value === 'credentialRejected' ? 'Reconnect required' : 'Not connected';
-});
-const githubReason = computed(() => {
-  const g = github.value;
-  if (!g) return '';
-  const reason = mcpFailureReason(g.server.id);
-  if (reason) return connectionReasonLine(g.server.id);
-  if (g.credential && credentialRejected(g.credential.name) && g.server.state !== 'connected') {
-    return 'GitHub rejected the saved token. Reconnect with a new one.';
+  verifications.value = next;
+  for (const conn of connections.value) {
+    if (conn.state === 'connected' && !next[conn.serverId]) {
+      mcpVerificationView(conn.serverId).then((v) => {
+        verifications.value = Object.assign({}, verifications.value, { [conn.serverId]: v });
+      }).catch(() => {});
+    }
   }
-  return '';
-});
-const githubVerifiedLine = computed(() => {
-  const v = githubVerification.value;
+}, { immediate: true, deep: false });
+
+function connectionStateLabel(conn) {
+  if (!mcpConnectionsSupported()) return 'Unavailable';
+  if (conn.state === 'connected') {
+    const v = verifications.value[conn.serverId];
+    return v && v.verifiedAt ? 'Connected' : 'Connected · not verified yet';
+  }
+  if (conn.state === 'unavailable') return 'Unavailable';
+  return conn.flavor === 'credentialRejected' ? 'Reconnect required' : 'Not connected';
+}
+
+function connectionReasonFor(conn) {
+  if (!mcpConnectionsSupported()) return '';
+  const reason = mcpFailureReason(conn.serverId);
+  return reason ? connectionReasonLine(conn.serverId) : '';
+}
+
+function verifiedLine(conn) {
+  const v = verifications.value[conn.serverId];
   if (!v || !v.verifiedAt) return 'Saved — Locus will verify the connection when a task first uses it.';
   return 'Verified · ' + (Number.isInteger(v.toolCount) ? v.toolCount + ' tools available' : 'tools discovered') + '.';
-});
-
-// The verification facts are read beside the state (a connected server
-// may be saved-but-unverified after a transient failure).
-async function loadGithubVerification() {
-  const g = github.value;
-  if (!g) { githubVerification.value = null; return; }
-  githubVerification.value = g.server.state === 'connected' ? await mcpVerificationView(g.server.id) : null;
-}
-watch(() => store.capabilities, () => { loadGithubVerification(); }, { immediate: true, deep: false });
-
-function openGithubPanel() {
-  githubError.value = '';
-  githubStatus.value = '';
-  githubStatusText.value = '';
-  githubRefusalLine.value = '';
-  githubPanelOpen.value = true;
-}
-function closeGithubPanel() {
-  githubPanelOpen.value = false;
 }
 
-async function connectGithubFromPanel({ value, remember }) {
-  if (githubBusy.value) return;
-  githubBusy.value = true;
-  githubError.value = '';
-  githubStatus.value = '';
-  githubStatusText.value = '';
-  githubRefusalLine.value = '';
+// The ONE open connect dialog (a deep link from the chat opens it
+// directly). The typed value lives inside the shared panel only. The
+// panel instances are tracked PER SERVER — a template ref inside the
+// card v-for would become an array, so the function-ref map locates the
+// open dialog's panel for clearValue/focus.
+const panelServerId = ref(null);
+const panelBusy = ref(false);
+const panelError = ref('');
+const panelStatus = ref('');
+const panelStatusText = ref('');
+const panelRefusalLine = ref('');
+const connPanelEls = {};
+
+function setConnPanelEl(serverId, el) {
+  if (el) connPanelEls[serverId] = el;
+  else delete connPanelEls[serverId];
+}
+function connPanelFor(serverId) {
+  return (serverId && connPanelEls[serverId]) || null;
+}
+
+function openConnectionPanel(serverId) {
+  panelError.value = '';
+  panelStatus.value = '';
+  panelStatusText.value = '';
+  panelRefusalLine.value = '';
+  panelServerId.value = serverId;
+}
+function closeConnectionPanel() {
+  panelServerId.value = null; // the panel unmounts and clears its value
+}
+
+async function confirmConnectionConnect({ value, remember }) {
+  const serverId = panelServerId.value;
+  if (!serverId || panelBusy.value) return;
+  panelBusy.value = true;
+  panelError.value = '';
+  panelStatus.value = '';
+  panelStatusText.value = '';
+  panelRefusalLine.value = '';
   try {
-    const result = await connectGithub({ token: value, remember });
-    if (githubPanelEl.value) githubPanelEl.value.clearValue();
+    // The store action owns the return-to-chat step (a verified connect
+    // from a chat-entry deep link closes Settings and refocuses the
+    // composer — the draft was never touched).
+    const result = await connectServerFromPanel(serverId, { token: value, remember });
+    const panel = connPanelFor(serverId);
+    if (panel) panel.clearValue();
     if (result && result.ok && result.verified) {
-      githubStatus.value = 'connected';
-      githubStatusText.value = 'Connected · ' + (result.tools ? result.tools.length : 0) + ' tools available.';
-      githubPanelOpen.value = false;
+      panelStatus.value = 'connected';
+      panelStatusText.value = 'Connected · ' + (result.tools ? result.tools.length : 0) + ' tools available.';
+      panelServerId.value = null;
     } else if (result && result.ok) {
-      githubPanelOpen.value = false; // saved, not verified: the row explains
+      panelServerId.value = null; // saved, not verified: the row explains
     } else if (result && result.kind === 'credential-rejected') {
-      githubRefusalLine.value = 'GitHub refused this token (http-' + (result.httpStatus || 401) + '). '
-        + 'Check that it is copied completely, not expired, and allowed for the repositories you chose.';
+      panelRefusalLine.value = 'The service refused this token (http-' + (result.httpStatus || 401) + '). '
+        + 'Check that it is copied completely and not expired.';
     } else if (result && result.kind === 'forbidden') {
-      githubRefusalLine.value = 'GitHub accepted the token but does not allow this connection for it (http-403). '
-        + 'The token may need access to the repository involved.';
+      panelRefusalLine.value = 'The service accepted the token but does not allow this connection for it (http-403). '
+        + 'A token with more access may work.';
     } else {
-      githubError.value = 'GitHub cannot be used from Locus right now: ' + connectionReasonLine(github.value ? github.value.server.id : null);
+      panelError.value = 'The service cannot be used from Locus right now: ' + connectionReasonLine(serverId);
     }
   } catch (e) {
-    githubError.value = (e && e.message) || String(e);
+    panelError.value = (e && e.message) || String(e);
   } finally {
-    githubBusy.value = false;
+    panelBusy.value = false;
     refreshCapabilities();
   }
 }
 
-async function disconnectGithubNow() {
-  const g = github.value;
-  if (g) {
-    try { await disconnectMcpServer(g.server.id); } catch (e) { store.storageNotice = e.message || String(e); }
+// Two-step destructive confirmation for a connected server's Disconnect.
+const disconnectArmId = ref(null);
+
+async function disconnectConnectionNow(serverId) {
+  try {
+    await disconnectMcpServer(serverId);
+  } catch (e) {
+    store.storageNotice = e.message || String(e);
+  } finally {
+    disconnectArmId.value = null;
   }
-  githubDisconnectArm.value = false;
   refreshCapabilities();
 }
 
@@ -988,16 +1023,28 @@ onMounted(async () => {
   const section = takeSettingsSectionTarget();
   if (section) {
     await scrollToSection(section);
-    // The GitHub panel was requested directly from chat: focus its field.
-    if (section === 'connections' && store.connectionPanelOpen) {
-      store.connectionPanelOpen = false;
-      openGithubPanel();
+    // A server's connect panel was requested directly from chat (by
+    // capability id + server id): open its form and focus the field.
+    if (section === 'connections' && store.connectionPanelServerId) {
+      const deepServerId = store.connectionPanelServerId;
+      openConnectionPanel(deepServerId);
+      store.connectionPanelServerId = null;
       await nextTick();
-      if (githubPanelEl.value) githubPanelEl.value.focus();
+      const panel = connPanelFor(deepServerId);
+      if (panel) panel.focus();
     }
   }
   // A pending (re)connect card of the active conversation (after a reload).
   await hydrateConnectionCard();
+});
+
+// A deep link that arrives while the panel is ALREADY open (the user was
+// in Settings when the card was raised): same treatment, via the watch.
+watch(() => store.connectionPanelServerId, (serverId) => {
+  if (!serverId) return;
+  openConnectionPanel(serverId);
+  store.connectionPanelServerId = null;
+  nextTick(() => { const panel = connPanelFor(serverId); if (panel) panel.focus(); });
 });
 
 // Composer's capability-row "Settings…" button (and any future deep link)

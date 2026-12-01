@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "capability": {
+    "id": "locus-github",
+    "version": "1.0.0",
+    "displayName": "GitHub",
+    "description": "Read pull requests, issues, files and commits through GitHub's official read-only MCP server.",
+    "plugins": [],
+    "skills": ["locus-github"],
+    "mcps": ["locus-github-readonly"],
+    "credentials": [{
+      "name": "LOCUS_GITHUB_READONLY_TOKEN",
+      "label": "GitHub token",
+      "description": "A fine-grained GitHub personal access token with read-only access to the repositories you choose.",
+      "origin": "https://api.githubcopilot.com",
+      "pathPrefix": "/mcp/",
+      "header": "Authorization",
+      "scheme": "Bearer",
+      "prompt": {
+        "firstConnect": {
+          "title": "Connect GitHub",
+          "description": "Locus talks to GitHub through GitHub's official MCP server with a fine-grained personal access token that you create on GitHub. Locus never sees your GitHub password.",
+          "inputLabel": "Personal access token",
+          "helpText": "Create the token on github.com: Settings → Developer settings → Fine-grained personal access tokens → Generate new token. Resource owner = you; Repository access = Only select repositories (the ones Locus may read); Permissions = Pull requests: Read-only and Contents: Read-only (Metadata is added automatically)."
+        },
+        "credentialRejected": {
+          "title": "GitHub rejected the token",
+          "description": "The token Locus had for GitHub is expired, revoked, or no longer allowed to read the repositories you chose.",
+          "inputLabel": "New personal access token",
+          "helpText": "Create a replacement with the same read-only permissions (or fix the expired one on github.com), then paste it here."
+        }
+      }
+    }]
+  }
+}

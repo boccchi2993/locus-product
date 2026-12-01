@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "skill": {
+    "id": "locus-github",
+    "version": "1.0.0",
+    "displayName": "GitHub (read-only)",
+    "description": "How to read pull requests, files and commits through GitHub's official MCP server."
+  },
+  "source": "SKILL.md"
+}

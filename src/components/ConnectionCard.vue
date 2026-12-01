@@ -79,7 +79,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import {
   store, connectionCardCopy, connectionCardDeclaration, connectMcpServer,
   dismissConnectionCard, reopenConnectionCard, continueTaskAfterConnection,
-  openModelSettings, githubTokenCreateUrl,
+  openModelSettings,
 } from '../ui/store.js';
 import { connectionReasonText } from '../ui/credential-format.js';
 import CredentialConnectPanel from './CredentialConnectPanel.vue';
@@ -94,15 +94,13 @@ const declaration = computed(() => connectionCardDeclaration());
 const serverView = computed(() => (card.value ? {
   id: card.value.serverId, displayName: card.value.serverDisplayName, url: card.value.url,
 } : null));
-const isGithub = computed(() => !!card.value && /^https:\/\/api\.githubcopilot\.com\//.test(card.value.url || ''));
 const providerLabel = computed(() => (declaration.value ? declaration.value.mcp.displayName || card.value.serverDisplayName : card.value.serverDisplayName));
-// Locus-controlled scope text (never from the package).
-const scopeLine = computed(() => (isGithub.value
-  ? 'Read-only: pull requests, issues, files and commits of the repositories you choose. Locus can only read, never write to GitHub.'
-  : ''));
-const links = computed(() => (isGithub.value
-  ? [{ label: 'Create a fine-grained personal access token on GitHub ↗', url: githubTokenCreateUrl() }]
-  : []));
+// No per-service branch and no host-side links: the package's prompt copy
+// (rendered by the shared panel as the provider's explanation) carries
+// the service's own guidance; Locus controls destination, save option,
+// confirm button and never links a package URL.
+const scopeLine = computed(() => '');
+const links = computed(() => []);
 const needsModel = computed(() => !store.settings.apiKey);
 const connectedLead = computed(() => {
   const n = card.value && Number.isInteger(card.value.toolCount) ? card.value.toolCount : null;
@@ -130,11 +128,11 @@ function refusalTextFor(result) {
   if (!result) return '';
   if (result.kind === 'credential-rejected') {
     return 'The service refused this token (http-' + (result.httpStatus || 401) + '). '
-      + 'Check that it is copied completely, not expired, and allowed for the repositories you chose.';
+      + 'Check that it is copied completely and not expired.';
   }
   if (result.kind === 'forbidden') {
     return 'The service accepted the token but does not allow this connection for it (http-403). '
-      + 'A token with more access — or access to the repository involved — may work.';
+      + 'A token with more access may work.';
   }
   return '';
 }

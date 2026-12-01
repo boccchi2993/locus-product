@@ -72,10 +72,8 @@ import { createMcpConnectionService } from '../mcp-connections.js';
 import { createProductCredentialPort } from '../product/credential-port.js';
 import { createProductMcpPort } from '../product/mcp-port.js';
 import { verifyMcpServer } from '../product/mcp-verify.js';
-import {
-  BUILTIN_GITHUB, builtinGithubPackage, githubConnectionTarget, GITHUB_TOKEN_CREATE_URL,
-} from '../product/builtin-connections.js';
 import { credentialPromptCopy, connectionReasonText } from './credential-format.js';
+import { connectionEntries, connectableEntries } from './connection-entries.js';
 import { SkillInstanceStorage, SkillInstanceWorkspace, productTaskVfsMounts } from '../extensions.js';
 import { ConversationHistoryWorkspace, historyToolOutputPath } from '../conversation-history-workspace.js';
 // M2b (repository split): the Product prompt inputs — behavior notes and
@@ -425,11 +423,22 @@ export async function uninstallCapabilityPackage(id) {
     store.capabilityPackageNotices = store.capabilityPackageNotices.filter((n) => n.id !== id);
     syncCapabilityProjection();
     await refreshCapabilityPackages();
-    // D15: the built-in GitHub connection comes back when the uninstall
-    // removed the capability that provided GitHub.
-    await ensureBuiltinGithub().catch((e) => reportPersistenceIssue(e, 'The built-in GitHub connection could not be reconciled'));
+    // D15 revised: uninstalling the capability removes its connection
+    // ENTRIES with it (they are generated from the declarations) and
+    // clears the pending-reconnect state — the in-memory card when it
+    // points at one of this capability's servers; the durable pending
+    // records went with mcpConnections.removeForCapability (inside
+    // capabilityPackages.uninstall).
+    dropConnectionCardForCapability(id);
     return result;
   });
+}
+
+// The in-task connection card of a capability being uninstalled: gone —
+// the server it targets is no longer declared anywhere.
+function dropConnectionCardForCapability(capabilityId) {
+  const card = store.connectionCard;
+  if (card && card.capabilityId === capabilityId) store.connectionCard = null;
 }
 
 export async function capabilityPackageList() {
@@ -522,7 +531,7 @@ export function credentialRejected(name) {
   return credentials ? credentials.isRejected(name) : false;
 }
 
-// ---------- GitHub first-connect / credential-rejected recovery ----------
+// ---------- D15 first-connect / credential-rejected recovery ----------
 // The verifier the connection service runs after the user's decision: the
 // REAL protocol interaction + tool discovery through the runtime's own
 // client (initialize + tools/list), then dispose. Pure wiring — the
@@ -543,49 +552,70 @@ function mcpVerify(server) {
   });
 }
 
-// The current GitHub connection target: an installed capability's GitHub
-// server wins over the product-provided one; null when neither exists.
-export function githubTarget() {
-  if (!capabilityManager) return null;
-  return githubConnectionTarget(capabilityManager.listCapabilities());
+// ---------- the connection entries (D15 revised: from installed declarations) ----------
+// The Settings › Connections cards. Derived from the REACTIVE
+// capabilities projection so the cards re-render on every connection
+// reality change (import, uninstall, connect, refusal). Each entry is
+// located by capability id + server id; servers sharing one origin stay
+// separate entries with separate connections.
+export function connectionEntriesFrom(capabilities) {
+  return connectionEntries(capabilities, {
+    reasonOf: (serverId) => (mcpConnections ? mcpConnections.reason(serverId) : null),
+    isRejected: (name) => (credentials && name ? credentials.isRejected(name) : false),
+  });
 }
 
-// The same resolution over a provided (reactive) capabilities projection —
-// the settings card reads THIS so the card re-renders when the connection
-// reality changes.
-export function githubTargetFrom(capabilities) {
-  return githubConnectionTarget(Array.isArray(capabilities) ? capabilities : []);
+// The chat ("+") menu subset: only what can actually be connected now.
+export function connectableEntriesFrom(capabilities) {
+  return connectableEntries(capabilities, {
+    reasonOf: (serverId) => (mcpConnections ? mcpConnections.reason(serverId) : null),
+    isRejected: (name) => (credentials && name ? credentials.isRejected(name) : false),
+  });
 }
 
-export function githubTokenCreateUrl() {
-  return GITHUB_TOKEN_CREATE_URL;
-}
-
-// Register / retire the product-provided GitHub connection so exactly ONE
-// GitHub connection exists: the installed capability's server when there
-// is one, else the built-in (always enabled while registered — it has no
-// durable enabled record of its own). Idempotent; called at boot (before
-// the credential restore, so its binding takes part) and after every
-// import / uninstall.
-export async function ensureBuiltinGithub() {
-  if (!capabilityManager || !mcpConnections || !credentials) return null;
-  const target = githubTarget();
-  const registered = capabilityManager.isPackage(BUILTIN_GITHUB.capabilityId);
-  if (target && target.source === 'installed') {
-    if (registered) {
-      // An installed capability now provides GitHub: the built-in steps
-      // aside (its records and credential go with it — the installed one
-      // has its own connect flow).
-      await credentials.removeForCapability(BUILTIN_GITHUB.capabilityId);
-      await mcpConnections.removeForCapability(BUILTIN_GITHUB.capabilityId);
-      await capabilityManager.unregisterPackage(BUILTIN_GITHUB.capabilityId, { keepInstances: true });
+// The credential declaration behind one entry (prompt copy rides on it),
+// resolved against the same projection — null when unknown.
+export function connectionCredentialFor(serverId, capabilities) {
+  for (const cap of (Array.isArray(capabilities) ? capabilities : [])) {
+    for (const m of (cap.mcps || [])) {
+      if (!m || m.id !== serverId) continue;
+      if (!m.credential) return null;
+      return (cap.credentials || []).find((c) => c && c.name === m.credential) || null;
     }
-  } else if (!registered) {
-    await capabilityManager.registerPackage(builtinGithubPackage());
-    await capabilityManager.enable(BUILTIN_GITHUB.capabilityId);
   }
-  syncCapabilityProjection();
-  return githubTarget();
+  return null;
+}
+
+// Open the Connections section on ONE server's card (by capability id +
+// server id). origin 'chat' remembers that the user came from the
+// composer: after a verified connect Settings closes and the composer
+// takes focus — the draft was never touched (Settings is an overlay; the
+// composer stays mounted). Pure navigation.
+export function openServerConnect(serverId, origin) {
+  store.plusMenuOpen = false;
+  store.connectionReturn = origin === 'chat' ? 'chat' : 'settings';
+  store.settingsSectionTarget = 'connections';
+  store.connectionPanelServerId = serverId;
+  store.settingsOpen = true;
+}
+
+// The panel's verified connect (every entry uses connectMcpServer). When
+// the entry was opened from the chat, a verified connect closes Settings
+// and returns the focus to the composer (the draft was never touched).
+export async function connectServerFromPanel(serverId, opts) {
+  const o = opts || {};
+  const result = await connectMcpServer(serverId, {
+    token: o.token, remember: o.remember, fromTask: !!o.fromTask,
+  });
+  if (result && result.ok && result.verified && store.connectionReturn === 'chat') {
+    // Back to the chat the user came from (connectionReturn is ONLY set
+    // by the chat-origin deep link, so it is the exact marker).
+    store.connectionReturn = 'settings';
+    store.connectionPanelServerId = null;
+    store.settingsOpen = false;
+    store.composerFocusRequest = (store.composerFocusRequest || 0) + 1;
+  }
+  return result;
 }
 
 // The live declaration of one server: { capabilityId, capabilityDisplayName,
@@ -883,37 +913,6 @@ export function connectionReasonLine(serverId, ctx) {
   return connectionReasonText(mcpConnections.reason(serverId), ctx);
 }
 
-// ---------- the GitHub entry (settings card + chat) ----------
-// Open the Connections section on the GitHub card (the ONE connect entry).
-// origin 'chat' remembers that the user came from the composer: after a
-// verified connect Settings closes and the composer takes focus — the
-// draft was never touched (Settings is an overlay; the composer stays
-// mounted). Pure navigation.
-export function openGithubConnect(origin) {
-  store.plusMenuOpen = false;
-  store.connectionReturn = origin === 'chat' ? 'chat' : 'settings';
-  store.settingsSectionTarget = 'connections';
-  store.connectionPanelOpen = true;
-  store.settingsOpen = true;
-}
-
-export async function connectGithub(opts) {
-  const target = githubTarget();
-  if (!target) throw new Error('GitHub is not available in this Locus build');
-  const o = opts || {};
-  const result = await connectMcpServer(target.server.id, {
-    token: o.token, remember: o.remember, fromTask: !!o.fromTask,
-  });
-  if (result && result.ok && result.verified && store.connectionReturn === 'chat') {
-    // Back to the chat the user came from.
-    store.connectionReturn = 'settings';
-    store.settingsOpen = false;
-    store.connectionPanelOpen = false;
-    store.composerFocusRequest = (store.composerFocusRequest || 0) + 1;
-  }
-  return result;
-}
-
 // The next step when the model is not configured yet (a fresh origin has
 // no settings): open Settings on the Model section; the draft stays.
 export function openModelSettings() {
@@ -1134,9 +1133,6 @@ export async function confirmCapabilityImport() {
       userAction: 'confirmed',
     });
     await refreshCapabilityPackages();
-    // D15: an imported GitHub capability takes over the GitHub connection
-    // (or the built-in comes back when the package was replaced away).
-    await ensureBuiltinGithub().catch((e) => reportPersistenceIssue(e, 'The built-in GitHub connection could not be reconciled'));
   } catch (e) {
     const message = e.message || String(e);
     store.capabilityImport = { ...current, error: message };
@@ -1558,7 +1554,7 @@ export const store = reactive({
   // connection") and the settings card explains the re-confirmation.
   // Cleared when another capability is accepted or the panel shows it.
   mcpRelockNoticeFor: null,
-  // GitHub first-connect / credential-rejected recovery (D15): the ONE
+  // D15 first-connect / credential-rejected recovery: the ONE
   // in-task connection card. null, or
   //   { conversationId, serverId, capabilityId, serverDisplayName, url,
   //     credentialName, flavor: 'firstConnect' | 'credentialRejected',
@@ -1567,18 +1563,19 @@ export const store = reactive({
   // 'dismissed' keeps the card collapsed as the manual recovery entry (the
   // task itself is untouched); 'connected' offers "Continue task".
   connectionCard: null,
-  // Where the user entered the GitHub connection from: 'settings' (stay on
-  // the card) or 'chat' (after a verified connect, close Settings and
-  // return to the composer — the draft was never touched).
+  // Where the user entered a connection from: 'settings' (stay on the
+  // card) or 'chat' (after a verified connect, close Settings and return
+  // to the composer — the draft was never touched).
   connectionReturn: 'settings',
   // Bumped to ask the composer to take focus (the return-to-chat step).
   composerFocusRequest: 0,
   // Settings deep link by section testid suffix ('model' | 'connections' |
   // 'capabilities'); consumed by the panel's scroll helper.
   settingsSectionTarget: null,
-  // When true the Connections section opens the GitHub connect panel
-  // right away (the chat entry lands directly on the form).
-  connectionPanelOpen: false,
+  // The server id whose connect panel the Connections section opens right
+  // away (the chat / mention entry lands directly on that form). One
+  // deep link at a time; consumed by the panel.
+  connectionPanelServerId: null,
   // C3 §6: whether THIS harness generation supports durable "Always
   // allow" grants (the ApprovalCard offers the button only then).
   persistentApprovalsSupported: harnessDeclaresPersistentApprovalGrants(),
@@ -3584,7 +3581,7 @@ export async function resetAllData() {
     if (mcpConnections) await mcpConnections.clearAll();
     store.connectionCard = null;
     store.connectionReturn = 'settings';
-    store.connectionPanelOpen = false;
+    store.connectionPanelServerId = null;
     if (workspaceMount) vfs.unmount('/mnt/workspace');
     store.workspaceName = null;
     store.workspacePermission = 'none';
@@ -3665,16 +3662,6 @@ async function bootPersistence() {
         syncCapabilityProjection();
       } catch (e) {
         reportPersistenceIssue(e, 'Installed capability packages could not be loaded');
-      }
-    }
-    // D15: the product-provided GitHub connection registers BEFORE the
-    // credential restore (its binding takes part) unless an installed
-    // capability already provides GitHub.
-    if (mcpConnections && credentials) {
-      try {
-        await ensureBuiltinGithub();
-      } catch (e) {
-        reportPersistenceIssue(e, 'The built-in GitHub connection could not be registered');
       }
     }
     // C3: credential bindings restore AFTER the packages registered (the

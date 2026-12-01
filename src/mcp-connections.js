@@ -21,7 +21,7 @@
 //  needs-connection; the comparison is plain string equality because
 //  package validation pins every url to exactly one canonical spelling.
 //
-//  Connect-then-verify (the GitHub first-connect follow-up): a connect
+//  Connect-then-verify (D15): a connect
 //  that has a verifier runs the REAL protocol interaction (initialize +
 //  tools/list, see src/product/mcp-verify.js) BEFORE the state flips to
 //  connected — a 401 marks the credential rejected (durable), a 403 keeps
@@ -389,7 +389,21 @@ export function createMcpConnectionService({ persistence, manager, credentials, 
         byServer.delete(id);
       }
       await saveRecords([...byServer.values()]);
+      await dropPendingCardsForServers(dropped);
     }
+  }
+
+  // Durable pending (re)connect cards of servers that ceased to be
+  // declared (a version replacement dropped them, or the capability was
+  // uninstalled): gone with the entries — a card pointing at a server
+  // nothing declares can never be served again.
+  async function dropPendingCardsForServers(serverIds) {
+    const map = await loadPending();
+    let changed = false;
+    for (const [conversationId, card] of map) {
+      if (card && serverIds.has(card.serverId)) { map.delete(conversationId); changed = true; }
+    }
+    if (changed) await savePending();
   }
 
   // ---------- integrity relock (§5.4; acceptMismatch) ----------
@@ -410,19 +424,28 @@ export function createMcpConnectionService({ persistence, manager, credentials, 
   // Every record of the capability — by attribution and by the live
   // manager view (identical while registered; uninstall calls this
   // BEFORE the unregister) — is deleted and the still-declared servers
-  // return to needs-connection.
+  // return to needs-connection. The durable pending (re)connect cards
+  // of the removed servers go too: with the capability gone there is no
+  // entry to serve them with (D15 revised).
   async function removeForCapability(capabilityId) {
     const records = await loadRecords();
     const declaredIds = new Set(
       declaredServers().filter((d) => d.capabilityId === capabilityId).map((d) => d.mcp.id));
     const keep = [];
+    const removed = new Set();
     for (const r of records) {
       const mine = r.capabilityId === capabilityId || declaredIds.has(r.serverId);
       if (!mine) { keep.push(r); continue; }
+      removed.add(r.serverId);
       reasons.delete(r.serverId);
       if (declaredIds.has(r.serverId)) writeState(r.serverId, 'needs-connection');
     }
     if (keep.length !== records.length) await saveRecords(keep);
+    const pendingServers = new Set(removed);
+    for (const d of declaredServers()) {
+      if (d.capabilityId === capabilityId) pendingServers.add(d.mcp.id);
+    }
+    if (pendingServers.size) await dropPendingCardsForServers(pendingServers);
   }
 
   // ---------- reset-all-data (§5.7) ----------

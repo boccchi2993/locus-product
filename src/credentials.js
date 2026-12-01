@@ -14,7 +14,7 @@
 //  credentialBindingChanged (defaults to the real harness export —
 //  injectable for tests).
 //
-// Connection facts beside the state (C3 §3.2 + the GitHub first-connect /
+// Connection facts beside the state (C3 §3.2 + the D15 first-connect /
 // credential-rejected recovery):
 //   version  — an in-memory counter bumped on EVERY connect(); the runtime
 //              reports it back on a 401 so a refusal of a request sent
