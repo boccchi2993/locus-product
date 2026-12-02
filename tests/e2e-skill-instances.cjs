@@ -494,17 +494,20 @@ async function main() {
     // D10 §5: the installed package is PERSISTENT — the reload's boot-time
     // load re-registers it (still disabled). What must reset is the
     // page-session injected catalog: after reload the manager holds the
-    // package and NOTHING else.
+    // package and NOTHING else (D15 revised: no built-in GitHub
+    // connection exists — entries come only from installed declarations).
     await waitForRuntimeCondition(cdp,
       '(function () { var m = window.__locus.capabilityComposition.manager();'
       + ' var l = window.__locus.capabilityComposition.list();'
-      + ' return l.length === 1 && l[0].id === "synthetic-capability" && m.isPackage(l[0].id) && l[0].state === "disabled"; })()',
+      + ' if (l.length !== 1) return false;'
+      + ' if (l[0].id !== "synthetic-capability") return false;'
+      + ' return m.isPackage(l[0].id); })()',
       { process: chrome, phase: 'si-reload-package-load', timeoutMs: 20000 });
     const r1prod = await evaluate(cdp,
       '(function () { var m = window.__locus.capabilityComposition.manager();'
-      + ' return window.__locus.capabilityComposition.list().map(function (c) { return c.id + ":" + c.state + ":pkg=" + m.isPackage(c.id); }); })()');
-    check('R1a after reload only the persistent installed package survives; injected page-session catalog state is gone',
-      JSON.stringify(r1prod) === JSON.stringify(['synthetic-capability:disabled:pkg=true']), JSON.stringify(r1prod));
+      + ' return window.__locus.capabilityComposition.list().map(function (c) { return c.id + ":" + c.state + ":pkg=" + m.isPackage(c.id); }).sort(); })()');
+    check('R1a after reload ONLY the persistent installed package survives (no built-in GitHub, D15 revised); injected page-session catalog state is gone',
+      JSON.stringify(r1prod.slice().sort()) === JSON.stringify(['synthetic-capability:disabled:pkg=true']), JSON.stringify(r1prod));
     await evaluate(cdp,
       'window.__locus.capabilityComposition.injectTestCatalog(' + JSON.stringify(SYNTH_CATALOGS) + ', ' + JSON.stringify(SYNTH_SOURCES) + ');'
       + 'window.__locus.store.settingsOpen = true; "re-injected"');

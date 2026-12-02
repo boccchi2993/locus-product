@@ -201,3 +201,23 @@
 **批准**：2026-10-29 所有者批准。
 
 **被取代的旧表述**：docs/C4-CAPABILITY-AUTHORING.md §1 A5 中“不支持模型自行下载第三方 wheel”；§4 第 3 条中“没有网络”。
+
+## D15（2026-12-02 修订：GitHub 是独立的 .locus 包，不是内置连接）
+
+**决定**：GitHub MCP 是一个**独立安装、启用和卸载**的 .locus 能力包（`locus-github` 1.0.0，随本 PR 交付于 `packages/github-readonly/`，构建产物同时在 `public/downloads/` 供预览下载）。安装后，GitHub 的入口和凭据提示**由包声明生成**；空白安装和卸载后的 Locus **没有** GitHub 菜单项、设置行、占位提示、默认技能或后台连接。产品对 GitHub 没有任何特例代码。
+
+1. **入口从已安装声明生成**（`src/ui/connection-entries.js`，纯投影）：聊天（composer "+" 菜单）、@提及提示行和「设置 → Connections」的每张卡片都按**能力 ID + 服务器 ID** 从已安装能力的 `mcps[]` 声明推导；同一域名下的多个服务器各自保留连接（一条记录一个服务器，绝不合并）；未安装 ⇒ 无任何入口。卸载能力时，其入口、任务内连接卡和持久 pending（重连）记录一并清除（`mcpConnections.removeForCapability` 连带 pending；store 在卸载后清掉指向该能力的内存卡）。
+2. **独立包的内容**：包声明官方只读端点 `https://api.githubcopilot.com/mcp/x/all/readonly`、bearer 凭据绑定（`LOCUS_GITHUB_READONLY_TOKEN` → `https://api.githubcopilot.com` + `/mcp/`，Authorization: Bearer）、显示名与两套弹窗文案（`credentials[].prompt` 的 firstConnect / credentialRejected），并在文案与 LOCUS.md 中**说明如何创建只读访问令牌**（github.com → Settings → Developer settings → Fine-grained personal access tokens；Resource owner = 本人；Only select repositories；Pull requests: Read-only + Contents: Read-only）。连接入口只在用户通过正常导入流程安装后出现；产品启动路径不加载、不自动安装它。
+3. **默认动线**：安装包 → 连接 → 在 GitHub 创建/授权 → 回到 Locus。2026-12-01 实测：GitHub 授权服务器不提供动态客户端注册，token/device 端点无 CORS，浏览器内 OAuth 走不通；第一版动线是**访问令牌**路径。创建令牌的说明由**包的 prompt 文案**承载（纯文本），宿主不注入链接（链接只允许 Product 来源，而现在 Product 不再为任何具体服务提供链接）。OAuth 恢复为默认动线需要 GitHub 侧开放注册端点或 CORS，另行决定。
+4. **连接即验证**：`Connected` 只在真实协议交互成功后显示——initialize → notifications/initialized → tools/list，走任务同款的 runtime 客户端与端口契约，然后 dispose（尽力 DELETE）。验证失败按类处理：**401** = 服务拒绝该值 → 凭据标记 rejected（值丢弃，绑定记录保留 `rejectedAt`，跨刷新保持"须重连"）；**403** = 值有效但服务不允许该连接 → 服务器保持可重连（needs-connection/forbidden）；**暂时性失败**（timeout / cors / network / 429 / 5xx）= 保留用户决定，记录记为"已连接 · 未验证"，首次任务使用自动重试；协议拒绝（404/405/不支持的协议版本）= unavailable。无 runtime 客户端的旧核心降级为 §5.2.6 的决定式连接（无网络）。
+5. **任务内的恢复卡**：任务首次用到缺凭据的服务器时显示连接卡（包的 `firstConnect` 文案）；服务拒绝当前凭据时显示重连卡（包的 `credentialRejected` 文案），**每个凭据版本一次**——被取消的卡不因模型重试而重新弹出，保留为手动恢复入口，刷新后由持久 pending 记录恢复；运行时报告的 401 携带**发出请求时的凭据版本**，与当前版本不同即为过期拒绝：不作废后来更新的连接、不显示卡片。卡上的「继续任务」是一条**新的用户消息**（含"不得重复结果未知的写操作"的规则），绝不自动重放；模型未配置时提供"设置模型"的下一步入口，草稿与原对话保持不动。从聊天进入的连接在验证成功后关闭设置、焦点回到 composer（草稿从未被触碰）。
+6. **凭据提示文案**（沿用 harness PR #18 的 `credentials[].prompt` 接口与 runtime PR #18 的通用连接报告）：包可以在 `capability.json` 的 `credentials[].prompt` 声明 `firstConnect` / `credentialRejected` 两个场景的纯文本（title 80 / description 500 / inputLabel 80 / helpText 600，按码点计）。文案只是**服务提供方的说明**（"… says:"），渲染在 Locus 控制的事实（凭据去向、保存选项、确认按钮）旁边；**缺字段逐项回退到通用默认文案**（`credential-format.js` 的 GENERIC），缺整套 prompt 的包全部用通用文案。设置页、导入完成、任务内重连共用同一个组件（CredentialConnectPanel）；凭据去向、保存选项和确认动作由宿主控制。令牌由用户在宿主表单填写，不进入包、模型上下文和日志。
+7. **版本兼容诊断**：带 `prompt` 的包装进不支持该字段的核心时，导入端给出明确的 `package_feature_unsupported` 诊断（指名字段、指出需要更新 Locus 或去掉 prompts 重打包），而不是裸的 "unknown field"。旧包（无 prompt）在新旧核心上都原样通过。
+
+**理由**：GitHub 没有任何产品级特殊性——它就是"一个声明了 MCP 端点与凭据的能力包"，把它的定义交给包、把入口的生成交给通用投影，产品保持对所有服务一视同仁（这也让同域多服务器、卸载清理这些语义自然成立）；连接状态必须以真实协议交互为准（"已连接"不再只是用户的决定），否则 401 只有在任务里才暴露；401 的过期/现行区分依赖凭据版本随请求上报（runtime PR #18），这是"旧请求不作废新凭据"的唯一可靠判据；写操作只发一次的语义（C3 §6.8）要求恢复入口永远经过用户的消息，而不是隐式重放。取代 2026-12-01 版的"内置连接"方案（同一 PR 内修订，未发布过）。
+
+**影响范围**：product（通用连接入口投影、Connections 卡片、composer 入口、连接卡、credential/mcp 服务的卸载清理、导入对话框、版本诊断、独立包交付与构建脚本）；harness（credentials[].prompt 校验与投影、`credentialPrompts` 声明，PR #18 原样）；runtime（结构化连接报告、401 带凭据版本、403 分类、cors/network 探针、`createMcpTaskClient` 导出，PR #18 原样）。生产发布不变：仍需所有者明确要求。
+
+**批准**：所有者任务"重做 GitHub 首次连接与凭据失效恢复"（2026-12-01）；"修正 PR #64：GitHub 改为独立可装卸的 .locus 包"（2026-12-02）。
+
+**被取代的旧表述**：C3-CREDENTIALS-MCP.md §5.2.6 中"连接本身不发网络请求"的表述，被本条第 4 点取代（有验证器的核心连接即验证；旧核心保留原行为）；本条 2026-12-01 版第 1 点"产品内置 GitHub 连接"的表述整体作废。

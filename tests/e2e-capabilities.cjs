@@ -271,9 +271,13 @@ async function main() {
       + '  return Promise.resolve({ content: next, rawMessage: { role: "assistant", content: next }, stopReason: "end_turn", truncated: false });'
       + '}; "capturer installed"');
 
-    // ---- E1: production catalog is empty ----
+    // ---- E1: the production catalog is EMPTY at boot (D15 revised: no
+    // built-in GitHub connection — entries come only from installed
+    // capability declarations) — no test capability is present before
+    // injection ----
     const e1list = await evaluate(cdp, 'window.__locus.capabilityComposition.list().map(function (c) { return c.id; })');
-    check('E1a production catalog empty at boot', Array.isArray(e1list) && e1list.length === 0, JSON.stringify(e1list));
+    check('E1a production catalog at boot is EMPTY (no built-in GitHub connection, D15 revised)',
+      JSON.stringify(e1list) === JSON.stringify([]), JSON.stringify(e1list));
     await evaluate(cdp, 'window.__locus.store.settingsOpen = true; "open"');
     const e1empty = await waitForRuntimeCondition(cdp,
       '(document.querySelector(\'[data-testid="capabilities-empty"]\')||{}).textContent || ""',
@@ -399,11 +403,14 @@ async function main() {
     await evaluate(cdp, 'window.__locus.actions.submit("second task")', 60000);
     const sys2 = await evaluate(cdp, 'JSON.stringify(window.__capE2E.requests[window.__capE2E.mark2] || null)');
     const sys2r = JSON.parse(sys2);
-    check('E8b next task prompt carries no capability section',
+    // D15 revised: the gate REPLACED the catalogs with the synthetic set
+    // (E2); after the removal the next task carries no capability section
+    // at all (nothing is built in).
+    check('E8b next task prompt carries no capability section (the synthetic catalog was replaced wholesale, nothing is built in)',
       sys2r && !sys2r.system.includes('Synthetic Capability') && !sys2r.system.includes('## Capabilities')
       && sys2r.caps.length === 0, sys2 ? sys2.slice(0, 300) : sys2);
     const envNow = await evaluate(cdp, 'window.__locus.capabilityComposition.taskEnvironment()');
-    check('E8c next environment has no plugins/skills',
+    check('E8c next environment has no plugins/skills/capabilities',
       envNow.plugins.length === 0 && envNow.skills.length === 0 && envNow.capabilities.length === 0, JSON.stringify(envNow).slice(0, 200));
 
     // ---- E9: the old snapshot is frozen and untouched ----

@@ -44,6 +44,7 @@
         </p>
         <ApprovalCard />
         <McpElicitationCard />
+        <ConnectionCard />
         <Composer :centered="true" />
       </div>
     </div>
@@ -59,6 +60,7 @@
         <div class="composer-column">
           <ApprovalCard />
           <McpElicitationCard />
+          <ConnectionCard />
           <Composer />
         </div>
       </div>
@@ -77,6 +79,9 @@ import ApprovalCard from './ApprovalCard.vue';
 // pending request at a time is a controller guarantee — the two cards
 // can never show at once.
 import McpElicitationCard from './McpElicitationCard.vue';
+// D15: the in-task connection card (first connect / reconnect after a
+// refusal / Continue task) renders at the same position.
+import ConnectionCard from './ConnectionCard.vue';
 
 const conversation = activeConversation;
 const isEmpty = computed(() => !conversation.value || conversation.value.items.length === 0);

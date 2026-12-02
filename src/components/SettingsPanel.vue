@@ -97,6 +97,80 @@
           >Forget &amp; recheck image capability</button>
         </section>
 
+        <!-- D15 revised: Connections — the external servers of the INSTALLED
+             capability packages, generated from their declarations (there
+             is NO built-in connection and no per-service special case).
+             One card per server, located by capability id + server id;
+             servers sharing one origin stay separate cards. Credentials
+             for these live apart from the model settings above. This is
+             the section the chat entry and the in-task card lead back to. -->
+        <section class="settings-section" data-testid="connections-section">
+          <div class="section-label">Connections</div>
+          <div v-for="conn in connections" :key="conn.serverId" class="cred-item"
+            :data-testid="'connection-' + conn.serverId">
+            <div class="capability-row cred-row">
+              <span class="cred-label">{{ conn.serverDisplayName }}</span>
+              <span class="capability-state" :data-state="conn.state"
+                :data-testid="'connection-state-' + conn.serverId">{{ connectionStateLabel(conn) }}</span>
+            </div>
+            <div class="hint" :data-testid="'connection-capability-' + conn.serverId">
+              Capability: {{ conn.capabilityDisplayName }} (@{{ conn.capabilityId }})<template v-if="!conn.capabilityEnabled"> — not added</template>
+            </div>
+            <div class="hint" :data-testid="'connection-target-' + conn.serverId">Target: <span class="mono">{{ conn.url }}</span></div>
+            <div v-if="connectionReasonFor(conn)" class="hint storage-notice"
+              :data-testid="'connection-reason-' + conn.serverId">{{ connectionReasonFor(conn) }}</div>
+            <div v-else-if="conn.state === 'connected'" class="hint"
+              :data-testid="'connection-verified-' + conn.serverId">{{ verifiedLine(conn) }}</div>
+            <div class="capability-row capability-import-actions">
+              <template v-if="conn.state === 'connected'">
+                <button v-if="disconnectArmId === conn.serverId" class="rail-btn danger" type="button"
+                  :data-testid="'connection-disconnect-confirm-' + conn.serverId"
+                  @click="disconnectConnectionNow(conn.serverId)">Confirm disconnect</button>
+                <button v-else class="rail-btn danger" type="button"
+                  :data-testid="'connection-disconnect-' + conn.serverId"
+                  @click="disconnectArmId = conn.serverId">Disconnect</button>
+                <button v-if="verifications[conn.serverId] && !verifications[conn.serverId].verifiedAt"
+                  class="rail-btn" type="button"
+                  :data-testid="'connection-recheck-' + conn.serverId"
+                  @click="openConnectionPanel(conn.serverId)">Check again</button>
+              </template>
+              <button v-else-if="conn.state !== 'unavailable'" class="rail-btn primary" type="button"
+                :data-testid="'connection-connect-' + conn.serverId" @click="openConnectionPanel(conn.serverId)">
+                {{ conn.flavor === 'credentialRejected' ? 'Reconnect' : 'Connect' }}
+              </button>
+            </div>
+            <!-- The ONE connect dialog of this card: the SHARED panel — the
+                 package's prompt copy as the provider's explanation, Locus
+                 controls destination, save option and confirm. One open at
+                 a time; the typed value lives only inside the panel. -->
+            <div v-if="panelServerId === conn.serverId" class="capability-import-dialog connection-connect-dialog"
+              :data-testid="'connection-connect-dialog-' + conn.serverId">
+              <CredentialConnectPanel
+                :ref="(el) => setConnPanelEl(conn.serverId, el)"
+                :declaration="conn.credential"
+                :flavor="conn.flavor"
+                :server="{ id: conn.serverId, displayName: conn.serverDisplayName, url: conn.url }"
+                :provider-label="conn.serverDisplayName"
+                :refusal-line="panelRefusalLine"
+                :fallback-title="'Connect ' + conn.serverDisplayName"
+                testid-prefix="connection"
+                :testid-suffix="'-' + conn.serverId"
+                :busy="panelBusy"
+                busy-label="Verifying…"
+                :confirm-label="conn.flavor === 'credentialRejected' ? 'Reconnect' : 'Connect'"
+                :error="panelError"
+                :status="panelStatus"
+                :status-text="panelStatusText"
+                @confirm="confirmConnectionConnect"
+                @cancel="closeConnectionPanel"
+              />
+            </div>
+          </div>
+          <div v-if="!connections.length" class="hint" data-testid="connections-empty">
+            No external connections. A capability package that declares one puts its connect entry here.
+          </div>
+        </section>
+
         <section class="settings-section" data-testid="capabilities-section">
           <div class="section-label">Capabilities</div>
 
@@ -113,74 +187,55 @@
                Capabilities menu can import while this panel is closed. The
                entries below trigger that same dialog. -->
 
-          <!-- C3 §3.2: the Connect dialog. One at a time. The send rule is
-               restated above the input (plain text); the value lives in one
-               ref that is cleared when the dialog closes — it never reaches
-               the store, storage or any error message. -->
+          <!-- C3 §3.2 + D15: the credential Connect dialog renders the SHARED
+               CredentialConnectPanel (the same component as the import step
+               and the in-task card): the package's prompt copy as the
+               provider's explanation, Locus's send rule, the save option
+               and the confirm button. One at a time; the typed value lives
+               only inside the panel and is cleared when the dialog closes. -->
           <div v-if="credDialog" class="capability-import-dialog" :data-testid="'credential-dialog-' + credDialog.name">
-            <div class="capability-import-title">Connect credential</div>
-            <div class="hint">{{ credentialSendLine(dialogCredential) }}</div>
-            <div class="field">
-              <label :for="'credential-key-input-' + credDialog.name">Key</label>
-              <input
-                :id="'credential-key-input-' + credDialog.name"
-                v-model="credDialogKey"
-                type="password"
-                :data-testid="'credential-input-' + credDialog.name"
-                spellcheck="false" autocomplete="off">
-            </div>
-            <label class="check-row">
-              <input v-model="credDialogRemember" type="checkbox" :data-testid="'credential-remember-' + credDialog.name">
-              Remember on this device
-            </label>
-            <div class="hint">Saved in this browser on this device. Uncheck on a shared computer.</div>
-            <div v-if="credDialog.error" class="hint storage-notice" :data-testid="'credential-dialog-error-' + credDialog.name">
-              {{ credDialog.error }}
-            </div>
-            <div class="capability-row capability-import-actions">
-              <button class="rail-btn" type="button" :data-testid="'credential-cancel-' + credDialog.name" @click="closeCredentialDialog">Cancel</button>
-              <button class="rail-btn" type="button" :disabled="credDialog.busy" :data-testid="'credential-confirm-' + credDialog.name" @click="confirmCredentialConnect">Connect</button>
-            </div>
+            <CredentialConnectPanel
+              ref="credPanelEl"
+              :declaration="dialogCredential"
+              :flavor="credDialog.flavor"
+              :provider-label="dialogProvider"
+              testid-prefix="credential"
+              :testid-suffix="'-' + credDialog.name"
+              :busy="credDialog.busy"
+              busy-label="Connecting…"
+              :confirm-label="credDialog.flavor === 'credentialRejected' ? 'Reconnect' : 'Connect'"
+              :error="credDialog.error"
+              :status="credDialog.status"
+              :status-text="credDialog.statusText"
+              @confirm="confirmCredentialConnect"
+              @cancel="closeCredentialDialog"
+            />
           </div>
 
-          <!-- C3 phase-2 §5.4: the MCP server Connect dialog (the §5.2
-               copy, minus the capability intro — the server row above
-               already names the capability). The endpoint is fixed read
-               only text: reconnecting NEVER re-confirms it. The bolded
-               sentence is rendered as its own emphasized line. The typed
-               token lives in one ref cleared on close. -->
+          <!-- C3 phase-2 §5.4 + D15: the MCP server Connect dialog — the same
+               shared panel with the server's endpoint (fixed read-only text:
+               reconnecting NEVER re-confirms it) and the §5.2 consent
+               sentence. Connect is VERIFIED against the real server before
+               the row reads Connected. -->
           <div v-if="mcpDialog" class="capability-import-dialog" :data-testid="'mcp-connect-dialog-' + mcpDialog.serverId">
-            <div class="capability-import-title">Connect external server</div>
-            <div class="hint">{{ mcpDialog.displayName }} · <span class="mono">{{ mcpDialog.url }}</span></div>
-            <div class="hint">
-              <span class="mono">{{ mcpDialog.serverId }}</span> will send requests only to
-              <span class="mono">{{ mcpDialog.url }}</span>, authenticated with credential
-              <span class="mono">${{ mcpDialog.credential }}</span> as
-              <span class="mono">Authorization: Bearer …</span>.
-            </div>
-            <div class="hint"><strong>After you connect, the model can call this server's tools in a task
-              without asking you each time.</strong></div>
-            <div class="field">
-              <label :for="'mcp-token-input-' + mcpDialog.serverId">Token</label>
-              <input
-                :id="'mcp-token-input-' + mcpDialog.serverId"
-                v-model="mcpDialogToken"
-                type="password"
-                :data-testid="'mcp-connect-input-' + mcpDialog.serverId"
-                spellcheck="false" autocomplete="off">
-            </div>
-            <label class="check-row">
-              <input v-model="mcpDialogRemember" type="checkbox" :data-testid="'mcp-connect-remember-' + mcpDialog.serverId">
-              Remember on this device
-            </label>
-            <div class="hint">Saved in this browser on this device. Uncheck on a shared computer.</div>
-            <div v-if="mcpDialog.error" class="hint storage-notice" :data-testid="'mcp-connect-error-' + mcpDialog.serverId">
-              {{ mcpDialog.error }}
-            </div>
-            <div class="capability-row capability-import-actions">
-              <button class="rail-btn" type="button" :data-testid="'mcp-connect-cancel-' + mcpDialog.serverId" @click="closeMcpDialog">Cancel</button>
-              <button class="rail-btn" type="button" :disabled="mcpDialog.busy" :data-testid="'mcp-connect-confirm-' + mcpDialog.serverId" @click="confirmMcpConnect">Connect</button>
-            </div>
+            <CredentialConnectPanel
+              ref="mcpPanelEl"
+              :declaration="mcpDialogCredential"
+              :flavor="mcpDialog.flavor"
+              :server="{ id: mcpDialog.serverId, displayName: mcpDialog.displayName, url: mcpDialog.url }"
+              :provider-label="mcpDialog.providerLabel"
+              fallback-title="Connect external server"
+              testid-prefix="mcp-connect"
+              :testid-suffix="'-' + mcpDialog.serverId"
+              :busy="mcpDialog.busy"
+              busy-label="Verifying…"
+              :confirm-label="mcpDialog.flavor === 'credentialRejected' ? 'Reconnect' : 'Connect'"
+              :error="mcpDialog.error"
+              :status="mcpDialog.status"
+              :status-text="mcpDialog.statusText"
+              @confirm="confirmMcpConnect"
+              @cancel="closeMcpDialog"
+            />
           </div>
 
           <!-- Unsupported core: everything below is hidden -->
@@ -480,8 +535,13 @@ import {
   connectCredential, disconnectCredential, reconfirmCredential,
   credentialSummary, credentialBindingRecord,
   refreshAlwaysAllowed, revokeAlwaysAllowed,
+  credentialRejected, connectServerFromPanel, disconnectMcpServer,
+  connectionEntriesFrom, connectionCredentialFor,
+  mcpVerificationView, connectionReasonLine, takeSettingsSectionTarget,
+  hydrateConnectionCard,
 } from '../ui/store.js';
 import { credentialSendLine } from '../ui/credential-format.js';
+import CredentialConnectPanel from './CredentialConnectPanel.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 const storageSummary = computed(() => {
@@ -499,6 +559,8 @@ const imageCapabilitySummary = computed(() => {
   return `Image input: ${c.state} · source: ${sourceLabel}`;
 });
 
+// D15 revised: there is no built-in connection — every capability in the
+// projection is a user-managed one.
 const capabilities = computed(() => store.capabilities);
 
 // Merged package display (presentation only): a package whose load
@@ -611,46 +673,70 @@ const mcpViews = computed(() => {
   return map;
 });
 
-// The ONE MCP connect dialog (§5.2's copy, reconnect flavor §5.4). The
-// typed token lives in a single ref, cleared on every close — it is
-// never copied into the store, storage or an error message. D12:
-// remember defaults to CHECKED (opt-out only).
-const mcpDialog = ref(null); // { serverId, displayName, url, credential, error, busy } | null
-const mcpDialogToken = ref('');
-const mcpDialogRemember = ref(true);
+// The ONE MCP connect dialog (§5.2's copy, reconnect flavor §5.4), rendered
+// through the SHARED panel. D12: remember defaults to CHECKED. Connect is
+// VERIFIED against the real server (initialize + tools/list) before the row
+// reads Connected; a 401 switches the dialog to the credentialRejected copy.
+const mcpDialog = ref(null); // { serverId, displayName, url, credential, providerLabel, error, busy, flavor, status, statusText } | null
+const mcpPanelEl = ref(null);
+
+const mcpDialogCredential = computed(() => {
+  if (!mcpDialog.value || !mcpDialog.value.credential) return null;
+  for (const c of store.capabilities) {
+    const decl = (c.credentials || []).find((x) => x.name === mcpDialog.value.credential);
+    if (decl) return decl;
+  }
+  return null;
+});
 
 function openMcpDialog(c, m) {
   if (!m || !m.url) return;
-  mcpDialogToken.value = '';
-  mcpDialogRemember.value = true;
+  const rejected = m.credential ? credentialRejected(m.credential) : false;
   mcpDialog.value = {
     serverId: m.id,
     displayName: m.displayName || m.id,
     url: m.url,
-    credential: m.credential || '(none)',
+    credential: m.credential || null,
+    providerLabel: m.displayName || m.id,
     error: null,
     busy: false,
+    flavor: rejected || mcpFailureReason(m.id) === 'credential-rejected' || mcpFailureReason(m.id) === 'forbidden'
+      ? 'credentialRejected' : 'firstConnect',
+    status: '', statusText: '',
   };
 }
 
 function closeMcpDialog() {
-  mcpDialog.value = null;
-  mcpDialogToken.value = ''; // the value never survives the dialog
-  mcpDialogRemember.value = true;
+  mcpDialog.value = null; // the panel unmounts and clears its value
 }
 
-async function confirmMcpConnect() {
+async function confirmMcpConnect({ value, remember }) {
   const dialog = mcpDialog.value;
   if (!dialog || dialog.busy) return;
   dialog.busy = true;
   dialog.error = null;
   try {
-    await connectMcpServer(dialog.serverId, {
-      token: mcpDialogToken.value,
-      remember: mcpDialogRemember.value,
-    });
-    closeMcpDialog();
-    refreshCapabilities();
+    const result = await connectMcpServer(dialog.serverId, { token: value, remember });
+    if (mcpPanelEl.value) mcpPanelEl.value.clearValue();
+    if (result && result.ok) {
+      // verified, or saved-but-unverified (the row then shows the
+      // transient reason and the first task use retries it).
+      closeMcpDialog();
+      refreshCapabilities();
+      return;
+    }
+    if (result && result.kind === 'credential-rejected') {
+      dialog.flavor = 'credentialRejected';
+      dialog.error = 'The service refused this token (http-' + (result.httpStatus || 401) + '). '
+        + 'Check that it is complete, not expired and allowed for what you connected.';
+    } else if (result && result.kind === 'forbidden') {
+      dialog.flavor = 'credentialRejected';
+      dialog.error = 'The service accepted the token but does not allow this connection for it (http-403). '
+        + 'A token with more access may work.';
+    } else {
+      dialog.error = 'The service cannot be used from Locus: ' + connectionReasonLine(dialog.serverId);
+    }
+    dialog.busy = false;
   } catch (e) {
     dialog.error = e.message || String(e);
     dialog.busy = false;
@@ -681,6 +767,142 @@ const credentialViews = computed(() => {
   return map;
 });
 
+// ---------- D15 revised: the Connections cards (from installed declarations) ----------
+// Reactive on purpose: store.capabilities is the projection synced after
+// every manager change (import, uninstall, enable, every credential-state
+// write), so cards appear and disappear with the declarations and their
+// flavor re-renders when the connection reality changes. The prompt copy
+// rides on each entry's credential declaration.
+const connections = computed(() => connectionEntriesFrom(store.capabilities).map((e) => ({
+  ...e,
+  credential: connectionCredentialFor(e.serverId, store.capabilities),
+})));
+
+// The verification facts of connected servers ({ verifiedAt, toolCount }
+// by server id) — read beside the state; a connected server may be
+// saved-but-unverified after a transient failure.
+const verifications = ref({});
+watch(() => store.capabilities, (caps) => {
+  const next = {};
+  for (const conn of connections.value) {
+    if (conn.state === 'connected') next[conn.serverId] = verifications.value[conn.serverId] || null;
+  }
+  verifications.value = next;
+  for (const conn of connections.value) {
+    if (conn.state === 'connected' && !next[conn.serverId]) {
+      mcpVerificationView(conn.serverId).then((v) => {
+        verifications.value = Object.assign({}, verifications.value, { [conn.serverId]: v });
+      }).catch(() => {});
+    }
+  }
+}, { immediate: true, deep: false });
+
+function connectionStateLabel(conn) {
+  if (!mcpConnectionsSupported()) return 'Unavailable';
+  if (conn.state === 'connected') {
+    const v = verifications.value[conn.serverId];
+    return v && v.verifiedAt ? 'Connected' : 'Connected · not verified yet';
+  }
+  if (conn.state === 'unavailable') return 'Unavailable';
+  return conn.flavor === 'credentialRejected' ? 'Reconnect required' : 'Not connected';
+}
+
+function connectionReasonFor(conn) {
+  if (!mcpConnectionsSupported()) return '';
+  const reason = mcpFailureReason(conn.serverId);
+  return reason ? connectionReasonLine(conn.serverId) : '';
+}
+
+function verifiedLine(conn) {
+  const v = verifications.value[conn.serverId];
+  if (!v || !v.verifiedAt) return 'Saved — Locus will verify the connection when a task first uses it.';
+  return 'Verified · ' + (Number.isInteger(v.toolCount) ? v.toolCount + ' tools available' : 'tools discovered') + '.';
+}
+
+// The ONE open connect dialog (a deep link from the chat opens it
+// directly). The typed value lives inside the shared panel only. The
+// panel instances are tracked PER SERVER — a template ref inside the
+// card v-for would become an array, so the function-ref map locates the
+// open dialog's panel for clearValue/focus.
+const panelServerId = ref(null);
+const panelBusy = ref(false);
+const panelError = ref('');
+const panelStatus = ref('');
+const panelStatusText = ref('');
+const panelRefusalLine = ref('');
+const connPanelEls = {};
+
+function setConnPanelEl(serverId, el) {
+  if (el) connPanelEls[serverId] = el;
+  else delete connPanelEls[serverId];
+}
+function connPanelFor(serverId) {
+  return (serverId && connPanelEls[serverId]) || null;
+}
+
+function openConnectionPanel(serverId) {
+  panelError.value = '';
+  panelStatus.value = '';
+  panelStatusText.value = '';
+  panelRefusalLine.value = '';
+  panelServerId.value = serverId;
+}
+function closeConnectionPanel() {
+  panelServerId.value = null; // the panel unmounts and clears its value
+}
+
+async function confirmConnectionConnect({ value, remember }) {
+  const serverId = panelServerId.value;
+  if (!serverId || panelBusy.value) return;
+  panelBusy.value = true;
+  panelError.value = '';
+  panelStatus.value = '';
+  panelStatusText.value = '';
+  panelRefusalLine.value = '';
+  try {
+    // The store action owns the return-to-chat step (a verified connect
+    // from a chat-entry deep link closes Settings and refocuses the
+    // composer — the draft was never touched).
+    const result = await connectServerFromPanel(serverId, { token: value, remember });
+    const panel = connPanelFor(serverId);
+    if (panel) panel.clearValue();
+    if (result && result.ok && result.verified) {
+      panelStatus.value = 'connected';
+      panelStatusText.value = 'Connected · ' + (result.tools ? result.tools.length : 0) + ' tools available.';
+      panelServerId.value = null;
+    } else if (result && result.ok) {
+      panelServerId.value = null; // saved, not verified: the row explains
+    } else if (result && result.kind === 'credential-rejected') {
+      panelRefusalLine.value = 'The service refused this token (http-' + (result.httpStatus || 401) + '). '
+        + 'Check that it is copied completely and not expired.';
+    } else if (result && result.kind === 'forbidden') {
+      panelRefusalLine.value = 'The service accepted the token but does not allow this connection for it (http-403). '
+        + 'A token with more access may work.';
+    } else {
+      panelError.value = 'The service cannot be used from Locus right now: ' + connectionReasonLine(serverId);
+    }
+  } catch (e) {
+    panelError.value = (e && e.message) || String(e);
+  } finally {
+    panelBusy.value = false;
+    refreshCapabilities();
+  }
+}
+
+// Two-step destructive confirmation for a connected server's Disconnect.
+const disconnectArmId = ref(null);
+
+async function disconnectConnectionNow(serverId) {
+  try {
+    await disconnectMcpServer(serverId);
+  } catch (e) {
+    store.storageNotice = e.message || String(e);
+  } finally {
+    disconnectArmId.value = null;
+  }
+  refreshCapabilities();
+}
+
 // The send rule, stated the same way in the row and the Connect dialog —
 // shared with the global CapabilityImportDialog (src/ui/credential-format.js).
 
@@ -710,9 +932,8 @@ function credentialOldLine(name) {
 // The ONE Connect dialog. The key lives in a single ref, cleared on every
 // close — it is never copied into the store, storage or an error message.
 // D12: remember defaults to CHECKED (opt-out only).
-const credDialog = ref(null); // { name, error, busy } | null
-const credDialogKey = ref('');
-const credDialogRemember = ref(true);
+const credDialog = ref(null); // { name, error, busy, flavor, status, statusText } | null
+const credPanelEl = ref(null);
 
 const dialogCredential = computed(() => {
   if (!credDialog.value) return null;
@@ -723,26 +944,35 @@ const dialogCredential = computed(() => {
   }
   return null;
 });
+const dialogProvider = computed(() => {
+  if (!credDialog.value) return '';
+  const c = store.capabilities.find((x) => (x.credentials || []).some((d) => d.name === credDialog.value.name));
+  return c ? (c.displayName || c.id) : '';
+});
 
 function openCredentialDialog(cred) {
-  credDialogKey.value = '';
-  credDialogRemember.value = true;
-  credDialog.value = { name: cred.name, error: null, busy: false };
+  credDialog.value = {
+    name: cred.name, error: null, busy: false,
+    // A credential the service refused gets the credentialRejected copy.
+    flavor: credentialRejected(cred.name) ? 'credentialRejected' : 'firstConnect',
+    status: '', statusText: '',
+  };
 }
 
 function closeCredentialDialog() {
-  credDialog.value = null;
-  credDialogKey.value = ''; // the value never survives the dialog
-  credDialogRemember.value = true;
+  credDialog.value = null; // the panel unmounts and clears its value
 }
 
-async function confirmCredentialConnect() {
+async function confirmCredentialConnect({ value, remember }) {
   const dialog = credDialog.value;
   if (!dialog || dialog.busy) return;
   dialog.busy = true;
   dialog.error = null;
   try {
-    await connectCredential(dialog.name, credDialogKey.value, { remember: credDialogRemember.value });
+    const s = await connectCredential(dialog.name, value, { remember });
+    if (credPanelEl.value) credPanelEl.value.clearValue();
+    dialog.status = 'connected';
+    dialog.statusText = 'Connected' + (s && s.last4 ? ' ····' + s.last4 : '');
     closeCredentialDialog();
     refreshCapabilities();
   } catch (e) {
@@ -784,11 +1014,37 @@ async function removeAlwaysAllowed(policyKey) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   refreshImageCapability();
   refreshCapabilityPackages();
   refreshAlwaysAllowed();
   if (store.settingsScrollTarget) scrollToCapability(store.settingsScrollTarget);
+  // The chat entry's deep link (set before the panel opened).
+  const section = takeSettingsSectionTarget();
+  if (section) {
+    await scrollToSection(section);
+    // A server's connect panel was requested directly from chat (by
+    // capability id + server id): open its form and focus the field.
+    if (section === 'connections' && store.connectionPanelServerId) {
+      const deepServerId = store.connectionPanelServerId;
+      openConnectionPanel(deepServerId);
+      store.connectionPanelServerId = null;
+      await nextTick();
+      const panel = connPanelFor(deepServerId);
+      if (panel) panel.focus();
+    }
+  }
+  // A pending (re)connect card of the active conversation (after a reload).
+  await hydrateConnectionCard();
+});
+
+// A deep link that arrives while the panel is ALREADY open (the user was
+// in Settings when the card was raised): same treatment, via the watch.
+watch(() => store.connectionPanelServerId, (serverId) => {
+  if (!serverId) return;
+  openConnectionPanel(serverId);
+  store.connectionPanelServerId = null;
+  nextTick(() => { const panel = connPanelFor(serverId); if (panel) panel.focus(); });
 });
 
 // Composer's capability-row "Settings…" button (and any future deep link)
@@ -798,6 +1054,24 @@ onMounted(() => {
 const panelEl = ref(null);
 watch(() => store.settingsScrollTarget, (id) => {
   if (id) scrollToCapability(id);
+});
+
+// D15 deep links: scroll to a section by its testid suffix ('model' |
+// 'connections' | 'capabilities'). A target that arrives before the
+// panel opened (the chat entry sets it, then opens Settings) is consumed
+// on mount; a later one through the watch.
+async function scrollToSection(section) {
+  if (!section) return;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await nextTick();
+    const el = panelEl.value && panelEl.value.querySelector('[data-testid="' + section + '-section"]');
+    if (el) { el.scrollIntoView({ block: 'start' }); return true; }
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  return false;
+}
+watch(() => store.settingsSectionTarget, (section) => {
+  if (section) { takeSettingsSectionTarget(); scrollToSection(section); }
 });
 
 async function scrollToCapability(id) {

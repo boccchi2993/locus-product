@@ -20,6 +20,10 @@ import { createMemoryWorkspace } from '../../src/product/runtime-api.js';
 // credentials: [] | [{ name, label, description, origin, pathPrefix,
 //   header, scheme? }] — the C3 §3.1 declarations, copied verbatim into
 //   capability.json (the harness validates them at import).
+// mcps: [] | [{ id, displayName, description, url, auth = 'bearer',
+//   credential }] — the C3 phase-2 §3.4 server descriptors, each written
+//   as its own mcp/<id>/mcp.json (the D15 revised suites use these for
+//   packages whose connect entries must exist after a REAL import).
 export async function buildFixturePackage({
   id,
   version = '1.0.0',
@@ -28,6 +32,7 @@ export async function buildFixturePackage({
   plugin = null,
   skills = [],
   credentials = [],
+  mcps = [],
   author = 'e2e-suite',
   purpose = 'TEST ONLY fixture capability package',
 } = {}) {
@@ -50,11 +55,26 @@ export async function buildFixturePackage({
       description: capDescription,
       plugins: pluginIds,
       skills: skillIds,
-      mcps: [],
+      mcps: mcps.map((m) => m.id),
       ...(credentials.length ? { credentials } : {}),
     },
   };
   await ws.write('capability.json', JSON.stringify(capabilities, null, 2) + '\n');
+
+  for (const m of mcps) {
+    if (!m || !m.id || !m.url) throw new Error('buildFixturePackage: mcp needs id + url');
+    await ws.write('mcp/' + m.id + '/mcp.json', JSON.stringify({
+      schemaVersion: 1,
+      mcp: {
+        id: m.id,
+        displayName: m.displayName || m.id,
+        description: m.description || 'TEST ONLY MCP server.',
+        url: m.url,
+        auth: m.auth || 'bearer',
+        credential: m.credential,
+      },
+    }, null, 2) + '\n');
+  }
 
   if (plugin) {
     if (!plugin.wheel || !(plugin.wheel instanceof Uint8Array) || !plugin.wheelFilename) {

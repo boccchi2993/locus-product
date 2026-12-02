@@ -267,6 +267,8 @@
       check('D4 the system prompt carries the fixed mention line',
         !!reqD && reqD.system.includes('In a user message, "@<capability id>" means the user explicitly asks to use that capability in this task: read its guidance file(s) listed under Capabilities before starting.'),
         reqD && reqD.system.slice(reqD.system.indexOf('Capabilit') - 200) );
+      // D15 revised: no built-in GitHub connection exists — the id line
+      // lists exactly the injected, non-error capabilities.
       check('D5 the mention line lists the ready ids (charts + deepseek-web + web2), not the error one',
         !!reqD && reqD.system.includes('Capability ids: charts = Charts; deepseek-web = Deepseek Web; web2 = Web Two;')
         && !reqD.system.includes('broken-cap'),
@@ -338,6 +340,7 @@
         (window.__e2eErrors || []).length === 0, (window.__e2eErrors || []).join(' ; '));
     } else {
       // ---------- phase 2: 390×844 ----------
+      // D15 revised: the catalog is the injected four (nothing built in).
       check('P1 capabilities survived the phase boundary',
         (L.store.capabilities || []).length === 4,
         JSON.stringify((L.store.capabilities || []).map((c) => c.id)));

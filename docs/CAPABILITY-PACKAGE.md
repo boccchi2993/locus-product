@@ -253,6 +253,37 @@ Conceptual v1 source:
 
 The nested `capability` object normalizes to the existing runtime Capability descriptor.
 
+#### `credentials[].prompt` (optional, D15)
+
+Each credential may carry an optional `prompt` with two scenarios of
+provider-authored plain text — `firstConnect` (the credential was never
+connected) and `credentialRejected` (the service refused the value) — each
+with up to four optional fields:
+
+```json
+"prompt": {
+  "firstConnect":       { "title": "…≤80", "description": "…≤500", "inputLabel": "…≤80", "helpText": "…≤600" },
+  "credentialRejected": { "title": "…", "description": "…", "inputLabel": "…", "helpText": "…" }
+}
+```
+
+- Lengths are code points; `description` / `helpText` may wrap with LF,
+  every other control character and blank strings are refused (the harness
+  validator's diagnostic names the full path, e.g.
+  `capability X: credentials[0]: "prompt.firstConnect.title" …`).
+- Copy only: where the value travels, the scope, the save option, the
+  confirm button and every link stay Locus-controlled. Missing items fall
+  back to the credential's `label` / `description` and generic Locus copy
+  (`src/ui/credential-format.js` `credentialPromptCopy`). The copy is NOT
+  part of the binding: rewriting prompts never trips
+  `credentialBindingChanged` / needs-reconfirm.
+- A credential without `prompt` normalizes to exactly the legacy seven
+  keys (old packages stay byte-identical).
+- A prompt-carrying package installed on a harness generation without the
+  `credentialPrompts` capability gets the explicit
+  `package_feature_unsupported` diagnostic at import (update Locus, or
+  rebuild without prompts).
+
 ### `plugins/<id>/plugin.json`
 
 Conceptual Python source manifest:

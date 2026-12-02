@@ -328,6 +328,7 @@ tests.push(['registry: default suite list (14 original + review-round + C1-P3 + 
     'e2e-composer-mentions.cjs',
     'e2e-render.cjs',
     'e2e-mcp.cjs',
+    'e2e-github-connection.cjs',
   ];
   check('default list intact', JSON.stringify(SUITES) === JSON.stringify(expected), JSON.stringify(SUITES));
   check('empty request -> full list', JSON.stringify(require('./helpers/browser-gate-suites.cjs').resolveSuites([]).suites) === JSON.stringify(expected));

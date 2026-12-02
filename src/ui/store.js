@@ -45,6 +45,7 @@ import {
   LocalDirectoryWorkspace, OPFSWorkspace, ensureWorkspacePermission,
   runtimeWorkerAssets as runtimeWorkerAssetBundle,
   disposeMcpTaskClient,
+  createMcpTaskClient,
 } from '../product/runtime-api.js';
 // M3c: the HARNESS core — only through the public transfer layer (B).
 import {
@@ -70,6 +71,9 @@ import { createCredentialService } from '../credentials.js';
 import { createMcpConnectionService } from '../mcp-connections.js';
 import { createProductCredentialPort } from '../product/credential-port.js';
 import { createProductMcpPort } from '../product/mcp-port.js';
+import { verifyMcpServer } from '../product/mcp-verify.js';
+import { credentialPromptCopy, connectionReasonText } from './credential-format.js';
+import { connectionEntries, connectableEntries } from './connection-entries.js';
 import { SkillInstanceStorage, SkillInstanceWorkspace, productTaskVfsMounts } from '../extensions.js';
 import { ConversationHistoryWorkspace, historyToolOutputPath } from '../conversation-history-workspace.js';
 // M2b (repository split): the Product prompt inputs — behavior notes and
@@ -286,15 +290,47 @@ function assertMcpConnectionsSupported() {
   if (!mcpConnections) throw new Error('this harness does not support MCP connections');
 }
 
-// The user's three-in-one decision (§5.2.6): connect the provided token
-// through the credential service, write the record, state → connected.
-// NO network — the handshake belongs to the first mcp command.
+// The user's connection decision, VERIFIED (D15): connect the provided
+// token through the credential service, run the REAL protocol interaction
+// and tool discovery through the runtime's own client (initialize +
+// tools/list, see src/product/mcp-verify.js), and only then read
+// connected. A 401 at that point marks the credential rejected (durable);
+// a 403 keeps the server reconnectable; a transient failure keeps the
+// decision with the reason noted; a protocol refusal makes the server
+// unavailable. Without a runtime client factory the decision-only connect
+// of §5.2.6 runs unchanged (no network).
+//   fromTask: true — the in-task connection card's reconnect. The task
+//   may still be running: the per-task port reads connection state live by
+//   design and the runtime's own result-triggered writes happen mid-task
+//   too, so the between-task guard does not apply to this one action.
+// Returns { ok, verified, kind?, reason?, httpStatus?, record?, tools? }.
 export async function connectMcpServer(serverId, opts) {
-  assertCapabilitiesIdle();
+  const o = opts || {};
+  if (!o.fromTask) assertCapabilitiesIdle();
   assertMcpConnectionsSupported();
-  const record = await mcpConnections.connect(serverId, opts);
+  const result = await mcpConnections.connectVerified(serverId, {
+    token: o.token,
+    remember: o.remember,
+    verify: (await mcpVerifierAvailable()) ? mcpVerify : null,
+  });
   syncCapabilityProjection();
-  return record;
+  if (result && result.ok && result.verified) {
+    await markConnectionCardConnected(serverId, result);
+  } else if (result && !result.ok && result.kind === 'credential-rejected') {
+    noteConnectionCardRefusal(serverId, result);
+  }
+  return result;
+}
+
+// Whether the REAL verification can run: the runtime must declare the MCP
+// client and a credential port must exist. The runtime host resolves
+// lazily (on the first task) — a user who connects BEFORE any task (the
+// usual first-connect case) still gets the verified connect, so the
+// session is ensured here exactly like the package service does for its
+// ABI declaration.
+async function mcpVerifierAvailable() {
+  try { await whenRuntimeSession(); } catch (e) { /* the declaration read decides */ }
+  return !!productVerificationCredentialPort && runtimeDeclaresMcpClient();
 }
 
 // Removes the record; the TOKEN is untouched (§5.7). Idempotent.
@@ -387,8 +423,22 @@ export async function uninstallCapabilityPackage(id) {
     store.capabilityPackageNotices = store.capabilityPackageNotices.filter((n) => n.id !== id);
     syncCapabilityProjection();
     await refreshCapabilityPackages();
+    // D15 revised: uninstalling the capability removes its connection
+    // ENTRIES with it (they are generated from the declarations) and
+    // clears the pending-reconnect state — the in-memory card when it
+    // points at one of this capability's servers; the durable pending
+    // records went with mcpConnections.removeForCapability (inside
+    // capabilityPackages.uninstall).
+    dropConnectionCardForCapability(id);
     return result;
   });
+}
+
+// The in-task connection card of a capability being uninstalled: gone —
+// the server it targets is no longer declared anywhere.
+function dropConnectionCardForCapability(capabilityId) {
+  const card = store.connectionCard;
+  if (card && card.capabilityId === capabilityId) store.connectionCard = null;
 }
 
 export async function capabilityPackageList() {
@@ -473,6 +523,407 @@ async function reconcileMcpStatesForCredential(name) {
   } catch (e) {
     // a reconciliation failure never breaks the credential action itself
   }
+}
+
+// Whether the durable record of a credential carries a rejection — the
+// UI shows the credentialRejected copy for it, never the first-connect one.
+export function credentialRejected(name) {
+  return credentials ? credentials.isRejected(name) : false;
+}
+
+// ---------- D15 first-connect / credential-rejected recovery ----------
+// The verifier the connection service runs after the user's decision: the
+// REAL protocol interaction + tool discovery through the runtime's own
+// client (initialize + tools/list), then dispose. Pure wiring — the
+// token is resolved by the runtime through the credential port at send
+// time and never appears here.
+// The verifier's credential port: the SAME manager + service, but it also
+// resolves the credentials of enabled capabilities that still read
+// needs-connection (the server being verified is one of them).
+const productVerificationCredentialPort = credentials
+  ? createProductCredentialPort({ manager: capabilityManager, service: credentials, includeNeedsConnection: true })
+  : undefined;
+
+function mcpVerify(server) {
+  return verifyMcpServer({
+    server,
+    credentials: productVerificationCredentialPort,
+    createClient: createMcpTaskClient,
+  });
+}
+
+// ---------- the connection entries (D15 revised: from installed declarations) ----------
+// The Settings › Connections cards. Derived from the REACTIVE
+// capabilities projection so the cards re-render on every connection
+// reality change (import, uninstall, connect, refusal). Each entry is
+// located by capability id + server id; servers sharing one origin stay
+// separate entries with separate connections.
+export function connectionEntriesFrom(capabilities) {
+  return connectionEntries(capabilities, {
+    reasonOf: (serverId) => (mcpConnections ? mcpConnections.reason(serverId) : null),
+    isRejected: (name) => (credentials && name ? credentials.isRejected(name) : false),
+  });
+}
+
+// The chat ("+") menu subset: only what can actually be connected now.
+export function connectableEntriesFrom(capabilities) {
+  return connectableEntries(capabilities, {
+    reasonOf: (serverId) => (mcpConnections ? mcpConnections.reason(serverId) : null),
+    isRejected: (name) => (credentials && name ? credentials.isRejected(name) : false),
+  });
+}
+
+// The credential declaration behind one entry (prompt copy rides on it),
+// resolved against the same projection — null when unknown.
+export function connectionCredentialFor(serverId, capabilities) {
+  for (const cap of (Array.isArray(capabilities) ? capabilities : [])) {
+    for (const m of (cap.mcps || [])) {
+      if (!m || m.id !== serverId) continue;
+      if (!m.credential) return null;
+      return (cap.credentials || []).find((c) => c && c.name === m.credential) || null;
+    }
+  }
+  return null;
+}
+
+// Open the Connections section on ONE server's card (by capability id +
+// server id). origin 'chat' remembers that the user came from the
+// composer: after a verified connect Settings closes and the composer
+// takes focus — the draft was never touched (Settings is an overlay; the
+// composer stays mounted). Pure navigation.
+export function openServerConnect(serverId, origin) {
+  store.plusMenuOpen = false;
+  store.connectionReturn = origin === 'chat' ? 'chat' : 'settings';
+  store.settingsSectionTarget = 'connections';
+  store.connectionPanelServerId = serverId;
+  store.settingsOpen = true;
+}
+
+// The panel's verified connect (every entry uses connectMcpServer). When
+// the entry was opened from the chat, a verified connect closes Settings
+// and returns the focus to the composer (the draft was never touched).
+export async function connectServerFromPanel(serverId, opts) {
+  const o = opts || {};
+  const result = await connectMcpServer(serverId, {
+    token: o.token, remember: o.remember, fromTask: !!o.fromTask,
+  });
+  if (result && result.ok && result.verified && store.connectionReturn === 'chat') {
+    // Back to the chat the user came from (connectionReturn is ONLY set
+    // by the chat-origin deep link, so it is the exact marker).
+    store.connectionReturn = 'settings';
+    store.connectionPanelServerId = null;
+    store.settingsOpen = false;
+    store.composerFocusRequest = (store.composerFocusRequest || 0) + 1;
+  }
+  return result;
+}
+
+// The live declaration of one server: { capabilityId, capabilityDisplayName,
+// mcp, credential } or null.
+function serverDeclaration(serverId) {
+  if (!capabilityManager) return null;
+  for (const cap of capabilityManager.listCapabilities()) {
+    const m = (cap.mcps || []).find((x) => x && x.id === serverId);
+    if (!m) continue;
+    return {
+      capabilityId: cap.id,
+      capabilityDisplayName: cap.displayName || cap.id,
+      mcp: m,
+      credential: (cap.credentials || []).find((c) => c && c.name === m.credential) || null,
+    };
+  }
+  return null;
+}
+
+// The in-task card's flavor for a server: the credentialRejected copy as
+// soon as the service refused the value (the durable marker) or the
+// server carries a refusal reason; the firstConnect copy otherwise.
+function connectionFlavorFor(serverId, decl) {
+  const name = decl && decl.mcp ? decl.mcp.credential : null;
+  if (name && credentials && credentials.isRejected(name)) return 'credentialRejected';
+  const reason = mcpConnections ? mcpConnections.reason(serverId) : null;
+  if (reason === 'credential-rejected' || reason === 'forbidden') return 'credentialRejected';
+  return 'firstConnect';
+}
+
+function liveConnectionConversationId() {
+  return runningConversationId || store.liveConversationId || store.activeConversationId || null;
+}
+
+// Offer the connection card for a server in the conversation that hit the
+// need. Once per credential version: a card already shown (or dismissed)
+// for the same server + credential version in the same conversation is
+// left exactly as it is — the model retrying never re-raises a dismissed
+// card. The card is durable per conversation (the pending-card record) so
+// a reload keeps "must reconnect" visible.
+function offerConnectionCard(serverId, info) {
+  if (!mcpConnections) return;
+  const decl = serverDeclaration(serverId);
+  if (!decl || !decl.mcp || decl.mcp.url === undefined) return;
+  const i = info || {};
+  const conversationId = liveConnectionConversationId();
+  const version = Number.isFinite(i.credentialVersion) ? i.credentialVersion
+    : (credentials && decl.mcp.credential ? credentials.versionOf(decl.mcp.credential) : null);
+  const current = store.connectionCard;
+  if (current && current.conversationId === conversationId && current.serverId === serverId
+    && current.credentialVersion === version && current.status !== 'connected') {
+    return;
+  }
+  store.connectionCard = {
+    conversationId: conversationId,
+    serverId: serverId,
+    capabilityId: decl.capabilityId,
+    serverDisplayName: decl.mcp.displayName || serverId,
+    url: decl.mcp.url,
+    credentialName: decl.mcp.credential || null,
+    flavor: i.flavor || connectionFlavorFor(serverId, decl),
+    reason: i.reason || null,
+    httpStatus: Number.isFinite(i.httpStatus) ? i.httpStatus : null,
+    tool: i.tool || null,
+    credentialVersion: version,
+    status: 'pending',
+  };
+  if (conversationId) {
+    void mcpConnections.setPendingCard(conversationId, {
+      serverId: serverId,
+      credentialName: decl.mcp.credential || null,
+      flavor: store.connectionCard.flavor,
+      reason: store.connectionCard.reason,
+      credentialVersion: version,
+      dismissed: false,
+    }).catch(() => {});
+  }
+}
+
+// A refusal the user just saw while connecting (the typed value was
+// wrong): the card — if one is showing — switches to the
+// credentialRejected copy for the next attempt; nothing is dismissed.
+function noteConnectionCardRefusal(serverId, result) {
+  const current = store.connectionCard;
+  if (!current || current.serverId !== serverId) return;
+  store.connectionCard = Object.assign({}, current, {
+    flavor: 'credentialRejected',
+    reason: (result && result.reason) || 'credential-rejected',
+    httpStatus: (result && result.httpStatus) || 401,
+    status: 'pending',
+  });
+}
+
+// The current refusal of a credential (a 401 for a request sent with the
+// CURRENT version): mark it rejected (durable — the value is dropped),
+// let every server on that credential follow back to needs-connection,
+// and offer the reconnect card once for this version.
+async function rejectCredentialAndOfferReconnect(serverId, report) {
+  const name = report.credential;
+  try {
+    if (name && credentials && !credentials.isRejected(name)) {
+      await credentials.markRejected(name, { reason: 'credential-rejected', httpStatus: report.httpStatus });
+    }
+  } catch (e) {
+    reportPersistenceIssue(e, 'Rejected credential could not be recorded');
+  }
+  if (name) await reconcileMcpStatesForCredential(name);
+  if (mcpConnections) mcpConnections.setReason(serverId, 'credential-rejected');
+  syncCapabilityProjection();
+  offerConnectionCard(serverId, {
+    flavor: 'credentialRejected',
+    reason: 'credential-rejected',
+    httpStatus: report.httpStatus,
+    tool: report.tool,
+    credentialVersion: report.credentialVersion,
+  });
+}
+
+// The runtime's structured report (src/product/mcp-port.js onReport):
+// the Product decides what the user sees. Returns true only when it took
+// the state decision (a current 401) — anything else lets the runtime
+// keep its own writes.
+function handleMcpConnectionReport(serverId, report) {
+  if (!report || typeof report !== 'object') return false;
+  switch (report.kind) {
+    case 'needs-connection': {
+      // The task asked for a server the user has not connected.
+      offerConnectionCard(serverId, {});
+      return false;
+    }
+    case 'credential-rejected': {
+      const name = report.credential;
+      // Stale refusal: the request went out with a credential that was
+      // replaced since (the version differs from the live one). The newer
+      // connection is NOT invalidated — nothing changes, nothing shows.
+      if (name && credentials && Number.isFinite(report.credentialVersion)
+        && credentials.versionOf(name) !== report.credentialVersion) {
+        return true;
+      }
+      void rejectCredentialAndOfferReconnect(serverId, report);
+      return true;
+    }
+    case 'forbidden': {
+      // Accepted value, refused server/action: not a credential problem.
+      // At the handshake the runtime wrote `unavailable`; a token with
+      // more access may work, so the server stays reconnectable.
+      if (mcpConnections) mcpConnections.setReason(serverId, 'forbidden');
+      if (report.phase === 'initialize' && capabilityManager) {
+        capabilityManager.setMcpState(serverId, 'needs-connection');
+        syncCapabilityProjection();
+      }
+      if (report.phase === 'initialize') {
+        offerConnectionCard(serverId, { flavor: 'credentialRejected', reason: 'forbidden', httpStatus: 403 });
+      }
+      return false;
+    }
+    case 'unavailable':
+    case 'unreachable': {
+      // Transient or protocol reasons: the runtime already noted the
+      // token (noteFailure) / wrote the state; nothing to raise here.
+      return false;
+    }
+    default:
+      return false;
+  }
+}
+
+// The user dismissed the card: the task is untouched, the card stays as
+// the manual recovery entry (collapsed) and is not raised again for this
+// credential version.
+export async function dismissConnectionCard() {
+  const card = store.connectionCard;
+  if (!card) return;
+  store.connectionCard = Object.assign({}, card, { status: 'dismissed' });
+  if (card.conversationId && mcpConnections) {
+    const pending = await mcpConnections.pendingCard(card.conversationId).catch(() => null);
+    if (pending) await mcpConnections.setPendingCard(card.conversationId, Object.assign({}, pending, { dismissed: true })).catch(() => {});
+  }
+}
+
+// Re-raise a dismissed card (the manual recovery entry).
+export function reopenConnectionCard() {
+  const card = store.connectionCard;
+  if (!card || card.status === 'connected') return;
+  store.connectionCard = Object.assign({}, card, { status: 'pending' });
+  if (card.conversationId && mcpConnections) {
+    const pending = mcpConnections.pendingCard(card.conversationId).catch(() => null);
+    void pending.then((p) => (p ? mcpConnections.setPendingCard(card.conversationId, Object.assign({}, p, { dismissed: false })) : null)).catch(() => {});
+  }
+}
+
+// A verified connection landed: the card (when it is the one showing)
+// turns into the "Connected · N tools — Continue task" state and the
+// pending record of the conversation is cleared.
+async function markConnectionCardConnected(serverId, result) {
+  const card = store.connectionCard;
+  if (card && card.serverId === serverId) {
+    store.connectionCard = Object.assign({}, card, {
+      status: 'connected',
+      toolCount: Array.isArray(result.tools) ? result.tools.length : null,
+      reason: null,
+    });
+  }
+  if (mcpConnections) {
+    // Every pending record for this server is obsolete once it connects.
+    try {
+      const cards = await mcpConnections.allPendingCards();
+      await Promise.all(cards.filter((c) => c.serverId === serverId)
+        .map((c) => mcpConnections.clearPendingCard(c.conversationId)));
+    } catch (e) { /* a failed cleanup never breaks the connect */ }
+  }
+}
+
+// After a reload (or when a conversation becomes active): bring back the
+// durable pending card of that conversation while its server is still not
+// connected; drop it when the server got connected meanwhile.
+export async function hydrateConnectionCard(conversationId) {
+  if (!mcpConnections) return;
+  const id = conversationId || store.activeConversationId;
+  if (!id) return;
+  let pending;
+  try { pending = await mcpConnections.pendingCard(id); } catch (e) { return; }
+  if (!pending) return;
+  if (store.activeConversationId !== id) return; // the user moved on
+  const decl = serverDeclaration(pending.serverId);
+  if (!decl || !decl.mcp || decl.mcp.state === 'connected') {
+    await mcpConnections.clearPendingCard(id).catch(() => {});
+    return;
+  }
+  if (store.connectionCard && store.connectionCard.conversationId === id
+    && store.connectionCard.serverId === pending.serverId) return;
+  store.connectionCard = {
+    conversationId: id,
+    serverId: pending.serverId,
+    capabilityId: decl.capabilityId,
+    serverDisplayName: decl.mcp.displayName || pending.serverId,
+    url: decl.mcp.url,
+    credentialName: decl.mcp.credential || null,
+    flavor: pending.flavor || connectionFlavorFor(pending.serverId, decl),
+    reason: pending.reason || (pending.flavor === 'credentialRejected' ? 'credential-rejected' : null),
+    httpStatus: null,
+    tool: null,
+    credentialVersion: Number.isFinite(pending.credentialVersion) ? pending.credentialVersion : null,
+    status: pending.dismissed ? 'dismissed' : 'pending',
+  };
+}
+
+// "Continue task" after a verified reconnect: a NEW user turn in the same
+// conversation — never an automatic replay. The instruction states the
+// no-replay rule for write operations whose result was unknown.
+export async function continueTaskAfterConnection() {
+  const card = store.connectionCard;
+  if (!card) return { status: 'none' };
+  const name = card.serverDisplayName || 'The connection';
+  store.connectionCard = null;
+  if (card.conversationId && mcpConnections) await mcpConnections.clearPendingCard(card.conversationId).catch(() => {});
+  const text = name + ' is connected now. Continue the task from where it stopped. '
+    + 'Do not repeat any write operation whose result was reported as unknown — ask me before redoing it.';
+  await submit(text);
+  return { status: 'sent' };
+}
+
+// The live declaration behind the card: { capabilityId, capabilityDisplayName,
+// mcp, credential } or null (read-only; the UI renders the shared panel).
+export function connectionCardDeclaration() {
+  const card = store.connectionCard;
+  return card ? serverDeclaration(card.serverId) : null;
+}
+
+// The prompt copy of the card (resolved against the CURRENT declaration,
+// so a package's copy upgrade shows immediately without touching the
+// connection): { title, description, inputLabel, helpText, fromPackage }.
+export function connectionCardCopy() {
+  const card = store.connectionCard;
+  const decl = card ? serverDeclaration(card.serverId) : null;
+  return credentialPromptCopy(decl ? decl.credential : null, card ? card.flavor : 'firstConnect');
+}
+
+// The durable pending (re)connect record of one conversation, or null.
+export function pendingConnectionCard(conversationId) {
+  if (!mcpConnections) return Promise.resolve(null);
+  return mcpConnections.pendingCard(conversationId).catch(() => null);
+}
+
+// The verification facts of a connected server ({ verifiedAt, toolCount }
+// or null) — read by the settings card ("Verified · N tools").
+export function mcpVerificationView(serverId) {
+  if (!mcpConnections) return Promise.resolve(null);
+  return mcpConnections.verification(serverId).catch(() => null);
+}
+
+// The one-line reason of a server for the settings/card rows.
+export function connectionReasonLine(serverId, ctx) {
+  if (!mcpConnections) return '';
+  return connectionReasonText(mcpConnections.reason(serverId), ctx);
+}
+
+// The next step when the model is not configured yet (a fresh origin has
+// no settings): open Settings on the Model section; the draft stays.
+export function openModelSettings() {
+  store.settingsSectionTarget = 'model';
+  store.settingsOpen = true;
+}
+
+export function takeSettingsSectionTarget() {
+  const t = store.settingsSectionTarget;
+  store.settingsSectionTarget = null;
+  return t;
 }
 
 // Read-only projection ({ state, hasValue, last4 }); never throws for an
@@ -1103,6 +1554,28 @@ export const store = reactive({
   // connection") and the settings card explains the re-confirmation.
   // Cleared when another capability is accepted or the panel shows it.
   mcpRelockNoticeFor: null,
+  // D15 first-connect / credential-rejected recovery: the ONE
+  // in-task connection card. null, or
+  //   { conversationId, serverId, capabilityId, serverDisplayName, url,
+  //     credentialName, flavor: 'firstConnect' | 'credentialRejected',
+  //     reason, httpStatus, tool, credentialVersion,
+  //     status: 'pending' | 'dismissed' | 'connected', toolCount? }
+  // 'dismissed' keeps the card collapsed as the manual recovery entry (the
+  // task itself is untouched); 'connected' offers "Continue task".
+  connectionCard: null,
+  // Where the user entered a connection from: 'settings' (stay on the
+  // card) or 'chat' (after a verified connect, close Settings and return
+  // to the composer — the draft was never touched).
+  connectionReturn: 'settings',
+  // Bumped to ask the composer to take focus (the return-to-chat step).
+  composerFocusRequest: 0,
+  // Settings deep link by section testid suffix ('model' | 'connections' |
+  // 'capabilities'); consumed by the panel's scroll helper.
+  settingsSectionTarget: null,
+  // The server id whose connect panel the Connections section opens right
+  // away (the chat / mention entry lands directly on that form). One
+  // deep link at a time; consumed by the panel.
+  connectionPanelServerId: null,
   // C3 §6: whether THIS harness generation supports durable "Always
   // allow" grants (the ApprovalCard offers the button only then).
   persistentApprovalsSupported: harnessDeclaresPersistentApprovalGrants(),
@@ -2323,6 +2796,10 @@ async function prepareTask(task) {
         approvals: approvals,
         conversationId: runningConversationId || store.liveConversationId || null,
         taskGeneration: pinnedGeneration,
+        // The runtime's structured connection reports (401 with the
+        // credential version, 403, needs-connection, …) — the Product
+        // decides what the user sees (connection card, states, reasons).
+        onReport: handleMcpConnectionReport,
       });
       activeTaskMcpPortTaskId = task.id;
     }
@@ -3102,6 +3579,9 @@ export async function resetAllData() {
     // (beside credentials.clearAll()), and any still-pending elicitation
     // form died with the cancelAll('reset') above.
     if (mcpConnections) await mcpConnections.clearAll();
+    store.connectionCard = null;
+    store.connectionReturn = 'settings';
+    store.connectionPanelServerId = null;
     if (workspaceMount) vfs.unmount('/mnt/workspace');
     store.workspaceName = null;
     store.workspacePermission = 'none';
@@ -3232,6 +3712,13 @@ async function bootPersistence() {
       const providerSessions = providerSessionsAdapter();
       if (providerSessions && rebindNeeded) await providerSessions.restoreInto(session, continuation);
       for (const c of rows) await persistConversation(c);
+    }
+    // D15: a pending (re)connect card of the active conversation survives
+    // the reload while its server is still not connected.
+    try {
+      await hydrateConnectionCard(store.activeConversationId);
+    } catch (e) {
+      reportPersistenceIssue(e, 'Pending connection card could not be restored');
     }
     await restoreWorkspaceHandle();
     await refreshStorageStatus();

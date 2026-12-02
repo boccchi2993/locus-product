@@ -25,6 +25,16 @@
 //                 conversation. beforeToolCall is deliberately ABSENT:
 //                 the first version uses the runtime's default behavior
 //                 (allow — C3 §7).
+//    reportConnection() → the runtime's structured connection report
+//                 (needs-connection | credential-rejected | forbidden |
+//                 unavailable | unreachable, with reason / httpStatus /
+//                 phase / tool / credential / credentialVersion), routed
+//                 verbatim to the store's ONE handler, which decides what
+//                 the user sees. For 'credential-rejected' the handler
+//                 returns true to TAKE the state decision (it knows
+//                 whether the credential was replaced since that request
+//                 went out); anything else lets the runtime write its own
+//                 state, exactly as before.
 //
 //  Pure adapter: NO Vue, NO DOM, NO store.js import. The token NEVER
 //  appears here: the runtime resolves values through the existing
@@ -42,6 +52,7 @@ export function createProductMcpPort({
   approvals,       // the page ApprovalController (elicitation kind)
   conversationId,  // the running conversation's id (identity metadata)
   taskGeneration,  // the pinned session generation (identity metadata)
+  onReport,        // (serverId, report) → boolean|void (the store's handler)
 } = {}) {
   if (!Array.isArray(snapshot)) {
     throw new Error('createProductMcpPort requires the task server snapshot array');
@@ -147,5 +158,16 @@ export function createProductMcpPort({
     return { action: 'cancel' }; // 'cancel' and the harness's 'cancelled'
   }
 
-  return { servers, setState: setStateValidated, noteFailure, noteSuccess, elicit };
+  // The runtime's structured connection report, routed verbatim to the
+  // store's handler. The boolean says whether the PRODUCT took the state
+  // decision; without a handler the runtime keeps its own writes.
+  function reportConnection(serverId, report) {
+    if (typeof onReport !== 'function') return false;
+    return onReport(serverId, report) === true;
+  }
+
+  return {
+    servers, setState: setStateValidated, noteFailure, noteSuccess, elicit,
+    reportConnection,
+  };
 }

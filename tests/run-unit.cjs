@@ -43,6 +43,18 @@ const SUITES = [
   // stub. Covers port injection end to end and proves the token never
   // reaches model-visible output; the task-end dispose sends one DELETE.
   'mcp-wiring.test.mjs',
+  // D15 (GitHub first-connect / credential-rejected recovery) — the pure
+  // Product modules: credential version + durable rejection, verified
+  // connect, pending cards, verifyMcpServer over the REAL runtime client,
+  // report routing, prompt-copy fallbacks, the built-in GitHub package and
+  // the prompt-carrying package vs. an older harness generation.
+  'connection-recovery.test.mjs',
+  // D15 at the STORE level with the REAL harness + runtime and a scripted
+  // model: verified connect, 401 → rejected + ONE card per credential
+  // version, reload hydration, reconnect → Continue task, the STALE 401
+  // guard (parked request), 403 → reconnectable, transient reasons, the
+  // firstConnect copy, the token never reaching conversations or files.
+  'connection-recovery-store.test.mjs',
   // C3: persistent approvals ("Always allow") — persistence round trip,
   // controller restart, revoke, fail-closed, store-level list/revoke/reset.
   'approval-grants.test.mjs',

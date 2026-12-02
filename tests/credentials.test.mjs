@@ -473,14 +473,21 @@ async function redactsValue(persistence) {
       && (await port.bindings())[0].state === 'needs-connection');
     await service.connect(TEST_NAME, TEST_VALUE, { remember: false });
     let b = await port.bindings();
-    check('CR11 enabled capability exposes the exact binding shape',
+    // D15: the binding carries the credential service's connection counter
+    // `version` — the runtime reports it back on a 401 so the Product can
+    // tell a stale refusal (a request sent with a since-replaced value)
+    // from a current one. The first connect in a page session is version 1.
+    check('CR11 enabled capability exposes the exact binding shape (with the connection version)',
       b.length === 1
       && JSON.stringify(Object.keys(b[0]).sort())
-        === JSON.stringify(['header', 'name', 'origin', 'pathPrefix', 'scheme', 'state'])
+        === JSON.stringify(['header', 'name', 'origin', 'pathPrefix', 'scheme', 'state', 'version'])
       && b[0].name === TEST_NAME && b[0].origin === 'https://api.example.test'
       && b[0].pathPrefix === '/v1/tools/' && b[0].header === 'authorization'
-      && b[0].scheme === 'Bearer' && b[0].state === 'connected',
+      && b[0].scheme === 'Bearer' && b[0].state === 'connected' && b[0].version === 1,
       JSON.stringify(b));
+    await service.connect(TEST_NAME, TEST_VALUE, { remember: false });
+    check('CR11 every connect bumps the connection version',
+      (await port.bindings())[0].version === 2 && service.versionOf(TEST_NAME) === 2);
     check('CR11 value() resolves the in-memory value', (await port.value(TEST_NAME)) === TEST_VALUE);
     await manager.disable('cred-cap');
     b = await port.bindings();

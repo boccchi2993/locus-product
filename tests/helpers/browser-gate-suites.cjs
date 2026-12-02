@@ -75,6 +75,20 @@ const SUITES = [
   // cancel / stream-drop / rejected-reply terminations, the task-end
   // DELETE and the token+answer leak sweep.
   'e2e-mcp.cjs',
+  // D15 GitHub first-connect / credential-rejected recovery (own build,
+  // own Chrome; a controlled GitHub stand-in on api.githubcopilot.com,
+  // loopback-mapped + TEST-ONLY self-signed): the Connections section's
+  // GitHub card (service/target/scope/built-in provenance), the composer
+  // "+" chat entry keeping the draft, the verified connect over the REAL
+  // wire (wrong token → http-401 → credentialRejected copy; right token →
+  // one initialize + tools/list + DELETE), the in-task 401 → ONE
+  // reconnect card per credential version (reload hydration, dismissal,
+  // manual reopen, verified reconnect, Continue task as a NEW turn with
+  // the no-replay rule), the both-prompt fixture package (firstConnect +
+  // credentialRejected copy from the package at the import step), 403 →
+  // reconnectable, 503 → decision kept unverified, and the token leak
+  // sweep.
+  'e2e-github-connection.cjs',
 ];
 
 // Resolve requested suite names against the registry. Returns the run list

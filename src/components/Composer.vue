@@ -137,6 +137,26 @@
             </svg>
             <span>Mount folder</span>
           </button>
+          <!-- D15 revised: the connect entries, generated from the INSTALLED
+               capabilities' declarations (by capability id + server id) —
+               Locus has no built-in connection, so nothing is here on a
+               blank install and uninstalling removes the entry. Each
+               unconnected server gets ONE item; clicking opens
+               Settings › Connections on that server's form (by id); the
+               draft stays in the composer — Settings is an overlay — and
+               a verified connect returns here. Pure navigation. -->
+          <button v-for="ce in connectRows" :key="ce.serverId" class="plus-item" type="button"
+            role="menuitem" data-menu-level="1"
+            :data-testid="'plus-connect-' + ce.serverId"
+            @mouseenter="plainEnter(1)" @click="closeMenu(); openConnectEntry(ce.serverId)">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M5.5 8a2.5 2.5 0 0 1 2.5-2.5h1a2.5 2.5 0 0 1 0 5H8"/>
+              <path d="M5 8H3.5"/>
+              <circle cx="10.5" cy="8" r="0.5" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>{{ (ce.flavor === 'credentialRejected' ? 'Reconnect ' : 'Connect ') + ce.serverDisplayName + '…' }}</span>
+            <span class="capability-state" :data-state="ce.state">{{ ce.state === 'connected' ? 'Connected' : (ce.state === 'unavailable' ? 'Unavailable' : 'Not connected') }}</span>
+          </button>
           <!-- the cascade root: opens the Capabilities panel (level 2) -->
           <div class="plus-anchor">
             <button class="plus-item" type="button" role="menuitem" data-menu-level="1"
@@ -353,7 +373,15 @@
       <div v-for="n in sendNotices" :key="n.id" class="composer-notice-row">
         <span class="composer-notice-cap">@{{ n.id }}</span>
         <span class="composer-notice-text">needs a connection before it can run in this task</span>
-        <button class="plus-cap-settings" type="button"
+        <!-- D15 revised: a mentioned capability with an unconnected server
+             gets that server's connect entry right here (same card as
+             Settings, located by capability id + server id); capabilities
+             without one keep their settings deep link. -->
+        <button v-if="noticeConnectEntry(n.id)" class="plus-cap-settings" type="button"
+          :data-testid="'composer-mention-notice-connect-' + n.id"
+          :aria-label="'Connect ' + noticeConnectEntry(n.id).serverDisplayName + ' for ' + n.id"
+          @click="openConnectEntry(noticeConnectEntry(n.id).serverId)">Connect {{ noticeConnectEntry(n.id).serverDisplayName }}…</button>
+        <button v-else class="plus-cap-settings" type="button"
           :data-testid="'composer-mention-notice-settings-' + n.id"
           :aria-label="'Open settings for ' + n.id" @click="openCapabilitySettings(n.id)">Settings…</button>
       </div>
@@ -366,6 +394,7 @@
 import { ref, reactive, computed, nextTick, watch, onBeforeUnmount } from 'vue';
 import {
   store, submitWithMentions, cancelTask, togglePlusMenu,
+  connectableEntriesFrom, openServerConnect,
   uploadFiles, removeAttachment, mountFolder,
   beginCapabilityImportFromBytes, beginCapabilityImportFromPath,
   openCapabilitySettings, listDownloadLocusFiles,
@@ -609,9 +638,34 @@ const locusFiles = ref([]);
 let openTimer = null;
 let closeTimer = null;
 
+// D15 revised: no built-in connection and no filtered row — every
+// installed capability is mentionable.
 const capRows = computed(() => (store.capabilities || []).slice()
   .sort((a, b) => ((b.enabled ? 1 : 0) - (a.enabled ? 1 : 0))
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+
+// ---------- D15 revised: the generated connect entries ----------
+// One "+"-menu item per unconnected server of the installed
+// capabilities (by capability id + server id); empty on a blank install.
+const connectRows = computed(() => connectableEntriesFrom(store.capabilities || []));
+
+// The mentioned capability's first unconnected server (the inline
+// "Connect …" entry), or null.
+function noticeConnectEntry(capabilityId) {
+  return connectRows.value.find((e) => e.capabilityId === capabilityId) || null;
+}
+
+// Open that server's connect form (Settings › Connections), remembering
+// the chat origin so a verified connect returns here.
+function openConnectEntry(serverId) {
+  openServerConnect(serverId, 'chat');
+}
+
+// Returning from a connect opened from the chat (chat origin): the composer takes
+// focus again; the draft was never touched.
+watch(() => store.composerFocusRequest, () => {
+  nextTick(() => { if (ta.value && typeof ta.value.focus === 'function') ta.value.focus(); });
+});
 
 function stateText(c) {
   if (!c.enabled) return 'not enabled';

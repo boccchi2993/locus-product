@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "mcp": {
+    "id": "github-prompt-server",
+    "displayName": "GitHub (prompt fixture server)",
+    "description": "TEST ONLY: GitHub's documented read-only endpoint, used with a controlled stand-in.",
+    "url": "https://api.githubcopilot.com/mcp/readonly",
+    "auth": "bearer",
+    "credential": "GITHUB_PROMPT_TOKEN"
+  }
+}
