@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "mcp": {
+    "id": "github-readonly",
+    "displayName": "GitHub (read-only)",
+    "description": "GitHub's official read-only MCP server: repositories, pull requests, issues and search, with no write tools.",
+    "url": "https://api.githubcopilot.com/mcp/readonly",
+    "auth": "bearer",
+    "credential": "GITHUB_READONLY_TOKEN"
+  }
+}

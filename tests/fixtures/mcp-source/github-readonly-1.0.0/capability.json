@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "capability": {
+    "id": "github-readonly",
+    "version": "1.0.0",
+    "displayName": "GitHub (read-only)",
+    "description": "TEST ONLY acceptance package: read repositories, pull requests and issues on GitHub through its official read-only MCP server.",
+    "plugins": [],
+    "skills": ["github-readonly"],
+    "mcps": ["github-readonly"],
+    "credentials": [{
+      "name": "GITHUB_READONLY_TOKEN",
+      "label": "GitHub read-only token",
+      "description": "TEST ONLY: a GitHub fine-grained PAT with read-only access to the test repository. It is sent only as Authorization: Bearer to https://api.githubcopilot.com/mcp/.",
+      "origin": "https://api.githubcopilot.com",
+      "pathPrefix": "/mcp/",
+      "header": "Authorization",
+      "scheme": "Bearer"
+    }]
+  }
+}
