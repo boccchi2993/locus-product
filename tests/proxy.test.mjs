@@ -6,6 +6,8 @@
 // disarm the timer while the body still hangs; a mid-body stall must surface
 // as 504 "Upstream timed out", never as 502/413.
 
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
 import { onRequestPost } from '../functions/proxy.js';
 
 let passed = 0, failed = 0;
@@ -16,10 +18,13 @@ function check(name, cond, detail) {
 
 const realFetch = globalThis.fetch;
 
-function makeRequest() {
+function makeRequest({ stream = false } = {}) {
   return new Request('https://pages.test/proxy', {
     method: 'POST',
-    headers: { 'X-Target-URL': 'https://api.upstream.test/v1/messages' },
+    headers: {
+      'X-Target-URL': 'https://api.upstream.test/v1/messages',
+      ...(stream ? { Accept: 'text/event-stream' } : {}),
+    },
     body: JSON.stringify({ model: 'm', messages: [] }),
   });
 }
@@ -36,6 +41,97 @@ function hangingBodyResponse(signal) {
     },
   });
   return new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } });
+}
+
+function eventStreamFixture() {
+  let source;
+  let signal;
+  let accept;
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) { source = controller; },
+    cancel() { cancelled = true; },
+  });
+  globalThis.fetch = async (_url, options) => {
+    signal = options.signal;
+    accept = options.headers.get('accept');
+    return new Response(body, {
+      headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+    });
+  };
+  return {
+    source,
+    get accept() { return accept; },
+    get signal() { return signal; },
+    get cancelled() { return cancelled; },
+  };
+}
+
+async function checkEventStreams() {
+  const request = () => makeRequest({ stream: true });
+  const encode = (value) => new TextEncoder().encode(value);
+  const decode = (value) => new TextDecoder().decode(value);
+
+  const live = eventStreamFixture();
+  live.source.enqueue(encode('data: first\n\n'));
+  const response = await onRequestPost({
+    request: request(),
+    env: { PROXY_TIMEOUT_MS: '10', PROXY_STREAM_TIMEOUT_MS: '1000' },
+  });
+  const reader = response.body.getReader();
+  assert.equal(live.accept, 'text/event-stream');
+  assert.equal(response.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+  assert.equal(response.headers.get('x-locus-relay'), '1');
+  assert.equal(decode((await reader.read()).value), 'data: first\n\n');
+  await delay(30);
+  assert.equal(live.signal.aborted, false);
+  live.source.enqueue(encode('data: 第二段\n\n'));
+  live.source.close();
+  assert.equal(decode((await reader.read()).value), 'data: 第二段\n\n');
+  assert.equal((await reader.read()).done, true);
+  check('P12 SSE delivers bytes before completion and past the JSON deadline', true);
+
+  const stalled = eventStreamFixture();
+  stalled.source.enqueue(encode('data: first\n\n'));
+  const stalledResponse = await onRequestPost({
+    request: request(), env: { PROXY_STREAM_TIMEOUT_MS: '25' },
+  });
+  const stalledReader = stalledResponse.body.getReader();
+  assert.equal(decode((await stalledReader.read()).value), 'data: first\n\n');
+  await assert.rejects(stalledReader.read(), /event stream idle/);
+  assert.equal(stalled.cancelled, true);
+  assert.equal(stalled.signal.aborted, true);
+  check('P13 an idle SSE body fails the downstream read and releases upstream', true);
+
+  const oversized = eventStreamFixture();
+  oversized.source.enqueue(encode('1234'));
+  oversized.source.enqueue(encode('5678'));
+  const oversizedResponse = await onRequestPost({
+    request: request(), env: { MAX_PROXY_RESPONSE_BYTES: '6' },
+  });
+  const oversizedReader = oversizedResponse.body.getReader();
+  assert.equal(decode((await oversizedReader.read()).value), '1234');
+  await assert.rejects(oversizedReader.read(), /response too large/);
+  assert.equal(oversized.cancelled, true);
+  assert.equal(oversized.signal.aborted, true);
+  check('P14 SSE response cap counts cumulative bytes and stops upstream', true);
+
+  const cancelled = eventStreamFixture();
+  const cancelledResponse = await onRequestPost({ request: request(), env: {} });
+  const cancelledReader = cancelledResponse.body.getReader();
+  const pendingRead = cancelledReader.read();
+  await delay(0);
+  await cancelledReader.cancel();
+  assert.equal((await pendingRead).done, true);
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(cancelled.signal.aborted, true);
+  check('P15 cancelling a pending downstream read stops upstream', true);
+
+  globalThis.fetch = async () => Response.json({ error: 'Invalid key' }, { status: 401 });
+  const unauthorized = await onRequestPost({ request: request(), env: {} });
+  assert.equal(unauthorized.status, 401);
+  assert.deepEqual(await unauthorized.json(), { error: 'Invalid key' });
+  check('P16 an SSE request preserves a provider JSON error', true);
 }
 
 async function run() {
@@ -177,6 +273,8 @@ async function run() {
   check('P11 mid-body stream error → 502', res11.status === 502
     && /Upstream body read failed/.test(body11.error.message),
     'status=' + res11.status + ' ' + JSON.stringify(body11));
+
+  await checkEventStreams();
 
   globalThis.fetch = realFetch;
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

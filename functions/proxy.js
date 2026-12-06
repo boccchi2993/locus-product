@@ -12,6 +12,8 @@
 //   Content-Length and enforced by stream counting otherwise
 // - inbound read deadline (PROXY_INBOUND_TIMEOUT_MS, default 30s) → 408
 // - upstream timeout (PROXY_TIMEOUT_MS, default 30s) → 504
+// - SSE requests (Accept: text/event-stream) have a separate header and
+//   read-idle timeout (PROXY_STREAM_TIMEOUT_MS, default 120s)
 // - redirects are NOT followed (redirect: 'manual') → 502
 // - response size limit (MAX_PROXY_RESPONSE_BYTES, default 8MB), enforced
 //   via Content-Length when present and by stream counting otherwise
@@ -29,6 +31,7 @@ const CORS_HEADERS = {
 };
 
 const FORWARDED_HEADERS = ['authorization', 'x-api-key', 'anthropic-version'];
+const EVENT_STREAM = 'text/event-stream';
 
 // Statuses that must carry a null body; the Response constructor throws a
 // TypeError if constructed with a body for any of these.
@@ -47,6 +50,11 @@ function getMaxResponseBytes(env) {
 function getTimeoutMs(env) {
   const configured = Number.parseInt(env.PROXY_TIMEOUT_MS || '', 10);
   return Number.isFinite(configured) && configured > 0 ? configured : 30000;
+}
+
+function getStreamTimeoutMs(env) {
+  const configured = Number.parseInt(env.PROXY_STREAM_TIMEOUT_MS || '', 10);
+  return Number.isFinite(configured) && configured > 0 ? configured : 120000;
 }
 
 function getInboundTimeoutMs(env) {
@@ -147,11 +155,6 @@ async function readBody(req, maxBodyBytes, inboundTimeoutMs) {
 // mid-body and the controller fires, this surfaces as `timedOut` so the
 // caller can answer 504 instead of a generic 502/413.
 async function readResponseCapped(upstream, maxBytes, controller) {
-  const contentLength = Number.parseInt(upstream.headers.get('content-length') || '', 10);
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    return { error: json(413, { error: { message: 'Upstream response too large' } }) };
-  }
-
   if (!upstream.body) {
     return { body: await upstream.text() };
   }
@@ -186,6 +189,55 @@ async function readResponseCapped(upstream, maxBytes, controller) {
   return { body: new TextDecoder().decode(merged) };
 }
 
+function streamResponseCapped(body, maxBytes, idleTimeoutMs, upstreamController) {
+  const reader = body.getReader();
+  let received = 0;
+  let timer;
+  let finished = false;
+
+  function cancelUpstream(reason) {
+    finished = true;
+    clearTimeout(timer);
+    const cancellation = reader.cancel(reason);
+    reader.releaseLock();
+    upstreamController.abort(reason);
+    return cancellation.catch(() => {});
+  }
+
+  return new ReadableStream({
+    async pull(downstream) {
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Upstream event stream idle for ' + idleTimeoutMs + 'ms')),
+          idleTimeoutMs,
+        );
+      });
+
+      try {
+        const { done, value } = await Promise.race([reader.read(), deadline]);
+        if (finished) return;
+        if (done) {
+          finished = true;
+          reader.releaseLock();
+          downstream.close();
+          return;
+        }
+        received += value.byteLength;
+        if (received > maxBytes) throw new Error('Upstream response too large');
+        downstream.enqueue(value);
+      } catch (error) {
+        if (finished) return;
+        downstream.error(error);
+        // Headers have already been sent. Fail the stream and stop upstream.
+        void cancelUpstream(error);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    cancel: cancelUpstream,
+  }, { highWaterMark: 0 });
+}
+
 // POST /proxy
 export async function onRequestPost(context) {
   const req = context.request;
@@ -201,12 +253,13 @@ export async function onRequestPost(context) {
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
   }
+  const wantsStream = req.headers.get('accept')?.trim().toLowerCase() === EVENT_STREAM;
+  if (wantsStream) headers.set('Accept', EVENT_STREAM);
 
   const controller = new AbortController();
-  const timeoutMs = getTimeoutMs(env);
-  // The timeout covers the FULL upstream lifecycle: request start →
-  // response headers → response body complete. Headers arriving quickly
-  // must not disarm the timer while the body still hangs.
+  const timeoutMs = wantsStream ? getStreamTimeoutMs(env) : getTimeoutMs(env);
+  // Buffered responses keep one deadline through the complete body. An
+  // accepted event stream replaces it with an idle timeout for each read.
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let upstream;
@@ -232,10 +285,30 @@ export async function onRequestPost(context) {
       return json(502, { error: { message: 'Upstream returned a redirect (HTTP ' + upstream.status + '); redirects are not followed' } });
     }
 
+    const maxResponseBytes = getMaxResponseBytes(env);
+    const contentLength = Number.parseInt(upstream.headers.get('content-length') || '', 10);
+    if (Number.isFinite(contentLength) && contentLength > maxResponseBytes) {
+      controller.abort();
+      return json(413, { error: { message: 'Upstream response too large' } });
+    }
+
+    const contentType = upstream.headers.get('content-type') || 'application/json';
+    const responseHeaders = {
+      'Content-Type': contentType,
+      ...CORS_HEADERS,
+      'X-Locus-Relay': '1',
+    };
+    const mediaType = contentType.split(';', 1)[0].trim().toLowerCase();
+    if (wantsStream && upstream.ok && upstream.body && mediaType === EVENT_STREAM) {
+      responseHeaders['Cache-Control'] = 'no-store';
+      const stream = streamResponseCapped(upstream.body, maxResponseBytes, timeoutMs, controller);
+      return new Response(stream, { status: upstream.status, headers: responseHeaders });
+    }
+
     let responseBody, responseError, timedOut;
     try {
       ({ body: responseBody, error: responseError, timedOut } =
-        await readResponseCapped(upstream, getMaxResponseBytes(env), controller));
+        await readResponseCapped(upstream, maxResponseBytes, controller));
     } catch (e) {
       if (controller.signal.aborted) {
         return json(504, { error: { message: 'Upstream timed out after ' + timeoutMs + 'ms' } });
@@ -247,11 +320,6 @@ export async function onRequestPost(context) {
     }
     if (responseError) return responseError;
 
-    const responseHeaders = {
-      'Content-Type': upstream.headers.get('content-type') || 'application/json',
-      ...CORS_HEADERS,
-      'X-Locus-Relay': '1',
-    };
     if (NULL_BODY_STATUSES.has(upstream.status)) {
       return new Response(null, { status: upstream.status, headers: responseHeaders });
     }
