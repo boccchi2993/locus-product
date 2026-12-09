@@ -36,16 +36,27 @@
         <p class="empty-tagline">Work with your local files.</p>
         <p v-if="!store.settings.apiKey" class="empty-hint">
           Set your model API key in
-          <button class="linklike" type="button" @click="store.settingsOpen = true">Settings</button>
+          <button class="linklike model-key-link" type="button" @click="openModelSettings">Settings</button>
           to start a task.
         </p>
         <p v-else-if="!store.workspaceName" class="empty-hint">
           Use <span class="kbd-ish">+</span> below to mount a folder, or just ask something.
         </p>
+        <div class="starter-grid" aria-label="Try a task">
+          <button v-for="starter in starters" :key="starter.id" class="starter-card" type="button"
+            :data-testid="'starter-' + starter.id"
+            :disabled="store.busy || store.cancelling || !!pendingStarter || !!store.officialCapabilityImportId"
+            @click="chooseStarter(starter)">
+            <span class="starter-title">{{ starter.title }}</span>
+            <span class="starter-description">{{ starter.description }}</span>
+          </button>
+        </div>
+        <p v-if="store.officialCapabilityImportId && pendingStarter" class="empty-hint" role="status">Downloading capability…</p>
+        <p v-if="starterError" class="empty-hint storage-notice" role="alert">{{ starterError }}</p>
         <ApprovalCard />
         <McpElicitationCard />
         <ConnectionCard />
-        <Composer :centered="true" />
+        <Composer ref="starterComposer" :centered="true" />
       </div>
     </div>
 
@@ -70,7 +81,10 @@
 
 <script setup>
 import { computed, ref, watch, nextTick } from 'vue';
-import { store, activeConversation, toggleContextPanel, openSidebarDrawer } from '../ui/store.js';
+import {
+  store, activeConversation, toggleContextPanel, openSidebarDrawer,
+  beginOfficialCapabilityImport, openModelSettings, whenBooted,
+} from '../ui/store.js';
 import Timeline from './Timeline.vue';
 import Composer from './Composer.vue';
 import ApprovalCard from './ApprovalCard.vue';
@@ -82,6 +96,64 @@ import McpElicitationCard from './McpElicitationCard.vue';
 // D15: the in-task connection card (first connect / reconnect after a
 // refusal / Continue task) renders at the same position.
 import ConnectionCard from './ConnectionCard.vue';
+
+const starters = [
+  {
+    id: 'excel-openpyxl',
+    title: 'Make an Excel workbook',
+    description: 'Build a filterable .xlsx with sample sales and totals.',
+    prompt: '@excel-openpyxl Create a filterable Excel workbook with sample monthly sales, a totals row, and a frozen header. Save it to /mnt/download.',
+  },
+  {
+    id: 'charts',
+    title: 'Chart monthly sales',
+    description: 'Turn sample numbers into an SVG bar chart.',
+    prompt: '@charts Make an SVG bar chart of monthly sales: January 120, February 180, and March 150. Save it to /mnt/download.',
+  },
+  {
+    id: 'word-docx',
+    title: 'Draft a Word report',
+    description: 'Create a formatted project update with a status table.',
+    prompt: '@word-docx Create a one-page Word project update with headings, a milestone table, and a short next-steps list. Use sample data and save it to /mnt/download.',
+  },
+];
+
+const starterComposer = ref(null);
+const pendingStarter = ref(null);
+const starterError = ref('');
+
+function hasStarterCapability(starter) {
+  return store.capabilities.some((capability) => capability.id === starter.id);
+}
+
+function prepareStarter(starter) {
+  if (!store.settings.apiKey.trim()) openModelSettings();
+  starterComposer.value?.insertStarterPrompt(starter.prompt);
+}
+
+async function chooseStarter(starter) {
+  pendingStarter.value = starter;
+  starterError.value = '';
+  try {
+    await whenBooted;
+    if (hasStarterCapability(starter)) {
+      pendingStarter.value = null;
+      prepareStarter(starter);
+      return;
+    }
+    await beginOfficialCapabilityImport(starter.id);
+  } catch (error) {
+    pendingStarter.value = null;
+    starterError.value = error.message;
+  }
+}
+
+watch(() => store.capabilityImport, (dialog, previous) => {
+  if (dialog || !previous || !pendingStarter.value) return;
+  const starter = pendingStarter.value;
+  pendingStarter.value = null;
+  if (hasStarterCapability(starter)) prepareStarter(starter);
+});
 
 const conversation = activeConversation;
 const isEmpty = computed(() => !conversation.value || conversation.value.items.length === 0);

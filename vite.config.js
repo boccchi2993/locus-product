@@ -10,10 +10,32 @@
 // dist anymore.
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { onRequestGet } from './functions/fetch.js';
+import { isOfficialCapabilityDownload } from './src/official-capabilities.js';
+
+// Pages supplies /fetch in production. The local server only exposes the
+// same GET handler for release assets from the official catalog repository.
+function officialCapabilityRelay(server) {
+  server.middlewares.use('/fetch', async (req, res, next) => {
+    const url = new URL('/fetch' + req.url, 'http://' + req.headers.host);
+    if (req.method !== 'GET' || !isOfficialCapabilityDownload(url.searchParams.get('url'))) return next();
+    try {
+      const response = await onRequestGet({ request: new Request(url, { headers: req.headers }) });
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+    } catch (error) {
+      next(error);
+    }
+  });
+}
 
 export default defineConfig({
   base: './',
-  plugins: [vue()],
+  plugins: [vue(), {
+    name: 'official-capability-relay',
+    configureServer: officialCapabilityRelay,
+    configurePreviewServer: officialCapabilityRelay,
+  }],
   build: {
     target: 'es2020',
     outDir: 'dist',

@@ -3,6 +3,7 @@
 // CDP.
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
 const {
   closeChrome,
   connectToTarget,
@@ -15,7 +16,18 @@ const {
 const APP_URL = process.env.E2E_APP_URL || 'http://127.0.0.1:4173/?e2e=1';
 
 async function main() {
-  const pageScript = fs.readFileSync(path.join(__dirname, 'e2e-ui-page.js'), 'utf8');
+  const { buildFixturePackage } = await import('./helpers/locus-fixtures.mjs');
+  const bytes = await buildFixturePackage({
+    id: 'charts',
+    displayName: 'Charts',
+    skills: [{ id: 'bake-chart', body: '# Chart guidance\n' }],
+  });
+  const fixture = {
+    base64: Buffer.from(bytes).toString('base64'),
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  };
+  const pageScript = fs.readFileSync(path.join(__dirname, 'e2e-ui-page.js'), 'utf8')
+    .replace('__E2E_STARTER_FIXTURE__', () => JSON.stringify(fixture));
   let chrome;
   let cdp;
   try {

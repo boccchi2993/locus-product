@@ -616,6 +616,16 @@ function autogrow() {
   syncMirrorScroll();
 }
 
+async function insertStarterPrompt(prompt) {
+  if (!draft.value.trim()) draft.value = prompt;
+  else if (!draft.value.includes(prompt)) draft.value += '\n\n' + prompt;
+  await nextTick();
+  autogrow();
+  if (!store.settingsOpen) ta.value?.focus();
+}
+
+defineExpose({ insertStarterPrompt });
+
 // ---------- the "+" cascading menu ----------
 // Desktop: three levels — 1 Add context, 2 Capabilities, 3 Add capability.
 // openLevel is the DEEPEST open submenu (0 = level 1 only, 1 = Capabilities

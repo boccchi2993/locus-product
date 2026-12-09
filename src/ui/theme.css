@@ -144,7 +144,9 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
   letter-spacing: 0.06em; color: var(--faint); padding: 0 8px 6px;
 }
 .recents { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.recent-row { display: flex; align-items: stretch; gap: 2px; }
 .recent-item {
+  flex: 1; min-width: 0;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 7px 8px; border-radius: 8px; text-align: left; font-size: 13px;
   color: var(--muted);
@@ -155,6 +157,16 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
 .recent-status { font-size: 11px; color: var(--faint); flex-shrink: 0; }
 .recent-status[data-status="running"] { color: var(--accent); }
 .recent-status[data-status="error"], .recent-status[data-status="iteration_limit"] { color: var(--error); }
+.recent-delete {
+  display: grid; place-items: center; flex: 0 0 32px;
+  border-radius: 8px; color: var(--faint);
+}
+.recent-delete:hover, .recent-delete:focus-visible { color: var(--error); background: var(--border-soft); }
+.recent-confirm {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  padding: 4px 8px 8px; font-size: 12px; color: var(--muted);
+}
+.recent-confirm > span { flex-basis: 100%; }
 .recents-empty { padding: 8px; font-size: 12.5px; color: var(--faint); }
 .recents-note { padding: 10px 8px 0; font-size: 11px; line-height: 1.45; color: var(--faint); }
 
@@ -201,7 +213,22 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
 }
 .empty-tagline { text-align: center; color: var(--muted); font-size: 15px; margin-top: 6px; }
 .empty-hint { text-align: center; color: var(--faint); font-size: 13px; margin-top: 14px; }
-.empty-inner .composer-wrap { margin-top: 26px; }
+.model-key-link { font-weight: 650; color: var(--accent-strong); }
+.starter-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 8px; margin-top: 22px;
+}
+.starter-card {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 12px; border: 1px solid var(--border); border-radius: 9px;
+  text-align: left; background: var(--surface);
+}
+.starter-card:hover:not(:disabled), .starter-card:focus-visible {
+  border-color: var(--accent); background: var(--surface-soft);
+}
+.starter-title { font-size: 13px; font-weight: 650; }
+.starter-description { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.empty-inner .composer-wrap { margin-top: 20px; }
 .kbd-ish {
   display: inline-flex; align-items: center; justify-content: center;
   width: 17px; height: 17px; border: 1px solid var(--border); border-radius: 5px;
@@ -800,6 +827,11 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
 .section-label { font-size: 13px; font-weight: 650; color: var(--text); }
 /* buttons keep their intrinsic width inside the section column */
 .settings-section > .rail-btn { align-self: flex-start; }
+.settings-advanced > summary, .official-catalog > summary { cursor: pointer; }
+.settings-advanced-fields, .official-catalog-body {
+  display: flex; flex-direction: column; gap: 12px; margin-top: 12px;
+}
+.field.needs-model-key > input { border-color: var(--accent); }
 
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 0; }
 .field > label:not(.check-row) {
@@ -943,6 +975,7 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
   .ws-chip { min-height: 44px; }
   .footer-btn { min-height: 44px; }
   .recent-item { min-height: 44px; }
+  .recent-delete { flex-basis: 44px; }
   .rail-btn { min-height: 44px; }
   .plus-item { min-height: 44px; }
   .plus-cap-settings { min-height: 44px; }

@@ -33,6 +33,7 @@
 // ============================================================
 
 import { reactive, computed } from 'vue';
+import { loadOfficialCapabilityCatalog, downloadOfficialCapability } from '../official-capabilities.js';
 // M3c: the RUNTIME core — only through the public transfer layer (A).
 // The worker-asset namespace is aliased: the store's e2e seam accessor
 // `runtimeWorkerAssets()` (below) keeps its established name.
@@ -1011,7 +1012,33 @@ function inspectReportBody(source, label, result, errorMessage) {
 //                                                    — committed; D12's
 //        connect-credentials step opens when connectStep is true (the key
 //        values live ONLY in the panel's local refs, never here)
+let capabilityImportInspecting = false;
+
+export async function beginOfficialCapabilityImport(id) {
+  if (store.officialCapabilityImportId || store.capabilityImport || capabilityImportInspecting) {
+    throw new Error('Finish the current import and try again.');
+  }
+  store.officialCapabilityImportId = id;
+  try {
+    await persistenceBootPromise;
+    assertCapabilitiesIdle();
+    assertCapabilityPackagesSupported();
+    const entry = (await loadOfficialCapabilityCatalog()).find((item) => item.id === id);
+    if (!entry) throw new Error('This capability is missing from the official catalog.');
+    const bytes = await downloadOfficialCapability(entry);
+    if (store.capabilityImport || capabilityImportInspecting) {
+      throw new Error('Finish the current import and try again.');
+    }
+    assertCapabilitiesIdle();
+    await beginCapabilityImportFromBytes(bytes, entry.id + '-' + entry.version + '.locus');
+  } finally {
+    store.officialCapabilityImportId = null;
+  }
+}
+
 export async function beginCapabilityImportFromBytes(bytes, label) {
+  if (capabilityImportInspecting) return;
+  capabilityImportInspecting = true;
   try {
     const result = await inspectCapabilityPackage(bytes);
     if (result.ok) {
@@ -1032,11 +1059,15 @@ export async function beginCapabilityImportFromBytes(bytes, label) {
       diagnostics: [{ code: 'capability_import_failed', path: '', message: e.message }],
     };
     await recordImportReport(inspectReportBody('file', label, null, e.message));
+  } finally {
+    capabilityImportInspecting = false;
   }
 }
 
 export async function beginCapabilityImportFromPath(vfsPath) {
+  if (capabilityImportInspecting) return;
   const p = String(vfsPath || '');
+  capabilityImportInspecting = true;
   try {
     const result = await inspectCapabilityPackageFromPath(p);
     if (result.ok) {
@@ -1053,6 +1084,8 @@ export async function beginCapabilityImportFromPath(vfsPath) {
       diagnostics: [{ code: 'capability_import_failed', path: '', message: e.message }],
     };
     await recordImportReport(inspectReportBody('path', p, null, e.message));
+  } finally {
+    capabilityImportInspecting = false;
   }
 }
 
@@ -1551,6 +1584,7 @@ export const store = reactive({
   // 'mismatch' notices offer 继续/本次跳过; dismissed ones are dropped
   // without touching storage.
   capabilityPackageNotices: [],
+  officialCapabilityImportId: null,
   // C3 phase-2 §5.4: capability id whose mismatch was ACCEPTED — its
   // servers all went needs-connection (records kept as "the last
   // connection") and the settings card explains the re-confirmation.
@@ -3499,6 +3533,29 @@ export async function keepDataOnThisDevice() {
   const granted = await PersistenceServiceInstance.requestPersistentStorage();
   await refreshStorageStatus();
   return granted;
+}
+
+export async function deleteConversation(id) {
+  if (taskRunner.activeTask()) throw new Error('Wait for the current task to finish before deleting a conversation.');
+  return withStorageMutation(async () => {
+    await persistenceBootPromise;
+    if (!store.conversations.some((conversation) => conversation.id === id)) return;
+    await mcpConnections?.clearPendingCard(id);
+    await PersistenceServiceInstance?.deleteConversation(id);
+    store.conversations = store.conversations.filter((conversation) => conversation.id !== id);
+    if (store.connectionCard?.conversationId === id) store.connectionCard = null;
+    if (store.liveConversationId === id) {
+      session.reset();
+      approvals.cancelAll('session_boundary');
+      clearAttachments();
+      store.liveConversationId = null;
+    }
+    if (store.activeConversationId === id) {
+      store.activeConversationId = store.conversations[0]?.id || null;
+      if (!store.activeConversationId) startConversation();
+      else await hydrateConnectionCard(store.activeConversationId);
+    }
+  });
 }
 
 export async function clearConversations() {
