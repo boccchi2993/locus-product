@@ -69,6 +69,7 @@ class FakeAgentSession {
 // exists anymore and none is seeded.
 globalThis.window = { location: { protocol: 'https:' }, __LOCUS_HOOKS__: { sessionFactory: (deps) => new FakeAgentSession(deps) } };
 const ui = await import('../src/ui/store.js');
+const { PersistenceServiceInstance } = await import('../src/persistence.js');
 const { store, session, submit, newTask, openConversation, whenBooted } = ui;
 // Boot settles asynchronously (durable restore replaces the conversations
 // array with the loaded rows) — capture state only after it.
@@ -267,6 +268,48 @@ check('R0 boot conversation exists', !!A && store.liveConversationId === A.id);
       conv.items.length === itemsAfterEnd
       && !conv.items.some((i) => i.content === 'F LATE TAIL')
       && conv.status === 'completed', JSON.stringify(conv.items.map((i) => i.kind)));
+  }
+}
+
+// A sidebar click between admission and async preparation is view-only.
+{
+  const B = convById(store.liveConversationId);
+  session.script = [
+    { type: 'assistant_text', content: 'admission belongs to B' },
+    { type: 'task_end', reason: 'completed' },
+  ];
+  openConversation(B.id);
+  const epoch = session.generation;
+  const admitted = submit('admit in B');
+  openConversation(A.id);
+  await admitted;
+  check('G1 a sidebar click during preparation leaves admission with B',
+    store.activeConversationId === A.id && store.liveConversationId === B.id && session.generation === epoch
+      && B.items.some((item) => item.content === 'admission belongs to B')
+      && !A.items.some((item) => item.content === 'admission belongs to B'));
+
+  const entered = gate();
+  const replayRead = gate();
+  const original = PersistenceServiceInstance.loadProviderFrames;
+  PersistenceServiceInstance.loadProviderFrames = async function (...args) {
+    entered.release();
+    await replayRead.wait();
+    return original.apply(this, args);
+  };
+  try {
+    const archivedSubmit = submit('continue archived A');
+    await entered.wait();
+    newTask();
+    const next = store.liveConversationId;
+    const nextEpoch = session.generation;
+    replayRead.release();
+    const outcome = await archivedSubmit;
+    check('G2 late archived replay cannot overwrite the newly opened session',
+      outcome.reason === 'session_changed' && store.activeConversationId === next && store.liveConversationId === next
+        && session.generation === nextEpoch && session.history.length === 0 && convById(next).items.length === 0);
+  } finally {
+    replayRead.release();
+    PersistenceServiceInstance.loadProviderFrames = original;
   }
 }
 

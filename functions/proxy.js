@@ -194,10 +194,10 @@ function streamResponseCapped(body, maxBytes, idleTimeoutMs, upstreamController,
     if (finished) return;
     finished = true;
     clearTimeout(timer);
-    const cancellation = reader.cancel(reason).catch(() => {});
-    reader.releaseLock();
     cleanup();
     upstreamController.abort(reason);
+    const cancellation = reader.cancel(reason).catch(() => {});
+    try { reader.releaseLock(); } catch { /* a pending read can still own the lock */ }
     return cancellation;
   }
 
@@ -237,7 +237,7 @@ function streamResponseCapped(body, maxBytes, idleTimeoutMs, upstreamController,
 }
 
 function requestsEventStream(req, body) {
-  if (req.headers.get('accept')?.trim().toLowerCase() === EVENT_STREAM) return true;
+  if (req.headers.get('accept')?.split(',').some((type) => type.split(';', 1)[0].trim().toLowerCase() === EVENT_STREAM)) return true;
   try { return JSON.parse(body)?.stream === true; } catch { return false; }
 }
 

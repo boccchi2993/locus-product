@@ -9,9 +9,11 @@
 // ZERO classic page scripts remain, so nothing is copied verbatim into
 // dist anymore.
 import { defineConfig } from 'vite';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import vue from '@vitejs/plugin-vue';
 import { onRequestGet } from './functions/fetch.js';
-import { isOfficialCapabilityDownload } from './src/official-capabilities.js';
+import { isOfficialCapabilityDownload } from './src/official-release-url.js';
 
 // Pages supplies /fetch in production. The local server only exposes the
 // same GET handler for release assets from the official catalog repository.
@@ -22,9 +24,12 @@ function officialCapabilityRelay(server) {
     try {
       const response = await onRequestGet({ request: new Request(url, { headers: req.headers }) });
       res.writeHead(response.status, Object.fromEntries(response.headers));
-      res.end(Buffer.from(await response.arrayBuffer()));
+      res.flushHeaders();
+      if (response.body) await pipeline(Readable.fromWeb(response.body), res);
+      else res.end();
     } catch (error) {
-      next(error);
+      if (res.headersSent) res.destroy(error);
+      else next(error);
     }
   });
 }

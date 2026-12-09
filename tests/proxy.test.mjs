@@ -18,12 +18,12 @@ function check(name, cond, detail) {
 
 const realFetch = globalThis.fetch;
 
-function makeRequest({ stream = false } = {}) {
+function makeRequest({ stream = false, accept = stream ? 'text/event-stream' : '' } = {}) {
   return new Request('https://pages.test/proxy', {
     method: 'POST',
     headers: {
       'X-Target-URL': 'https://api.upstream.test/v1/messages',
-      ...(stream ? { Accept: 'text/event-stream' } : {}),
+      ...(accept ? { Accept: accept } : {}),
     },
     body: JSON.stringify({ model: 'm', messages: [] }),
   });
@@ -43,7 +43,7 @@ function hangingBodyResponse(signal) {
   return new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } });
 }
 
-function eventStreamFixture() {
+function eventStreamFixture({ strictLock = false } = {}) {
   let source;
   let signal;
   let accept;
@@ -52,6 +52,14 @@ function eventStreamFixture() {
     start(controller) { source = controller; },
     cancel() { cancelled = true; },
   });
+  if (strictLock) {
+    const getReader = body.getReader.bind(body);
+    body.getReader = () => {
+      const reader = getReader();
+      reader.releaseLock = () => { throw new TypeError('Cannot release an active reader'); };
+      return reader;
+    };
+  }
   globalThis.fetch = async (_url, options) => {
     signal = options.signal;
     accept = options.headers.get('accept');
@@ -156,6 +164,25 @@ async function checkEventStreams() {
   });
   assert.equal(lateHeaders.status, 504);
   check('P18 the header wait is bounded for an SSE request', true);
+
+  const strict = eventStreamFixture({ strictLock: true });
+  const mixedAccept = makeRequest({ accept: 'application/json, Text/Event-Stream; q=0.9' });
+  const removeListener = mixedAccept.signal.removeEventListener.bind(mixedAccept.signal);
+  let disconnected = false;
+  mixedAccept.signal.removeEventListener = (type, listener) => {
+    if (type === 'abort') disconnected = true;
+    removeListener(type, listener);
+  };
+  const strictResponse = await onRequestPost({ request: mixedAccept, env: { PROXY_TIMEOUT_MS: '5' } });
+  const strictReader = strictResponse.body.getReader();
+  assert.equal(strict.accept, 'text/event-stream');
+  const pending = strictReader.read();
+  await strictReader.cancel();
+  assert.equal((await pending).done, true);
+  assert.equal(strict.cancelled, true);
+  assert.equal(strict.signal.aborted, true);
+  assert.equal(disconnected, true);
+  check('P19 mixed Accept streams and strict reader release cannot prevent cleanup or abort', true);
 }
 
 async function run() {

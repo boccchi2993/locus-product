@@ -1,7 +1,11 @@
 // /fetch edge-relay regression tests (node, mocked global fetch).
 // Run: node tests/fetch.test.mjs
 
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { onRequestGet, onRequestPost } from '../functions/fetch.js';
+import { downloadOfficialCapability } from '../src/official-capabilities.js';
+import { OFFICIAL_RELEASE_BASE } from '../src/official-release-url.js';
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -27,6 +31,75 @@ function req(query, headers) {
 }
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF, 0xFE, 0x80]);
+
+async function checkOfficialDownload() {
+  const url = OFFICIAL_RELEASE_BASE + 'fixture%401.0.0/fixture-1.0.0.locus';
+  const assetUrl = 'https://release-assets.githubusercontent.com/fixture';
+  const fetchRelease = (env) => onRequestGet({ request: req('?url=' + encodeURIComponent(url)), env });
+  reset();
+  on((u) => u === url, () => Response.redirect(assetUrl));
+  let source;
+  const chunk = new Uint8Array(4 * 1024 * 1024).fill(73);
+  on((u) => u === assetUrl, () => new Response(new ReadableStream({
+    start(controller) { source = controller; controller.enqueue(chunk); },
+  }), { headers: { 'content-type': 'application/octet-stream', 'set-cookie': 'hidden=1' } }));
+  const response = await fetchRelease({ FETCH_TIMEOUT_MS: '1', OFFICIAL_FETCH_TIMEOUT_MS: '2000' });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-locus-final-url'), assetUrl);
+  assert.equal(response.headers.get('set-cookie'), null);
+  const reader = response.body.getReader();
+  assert.equal((await reader.read()).value, chunk);
+  source.enqueue(chunk);
+  source.close();
+  assert.equal((await reader.read()).value, chunk);
+  assert.equal((await reader.read()).done, true);
+  assert.equal(calls.length, 2);
+  check('FO1 official GET streams an 8 MiB asset across a validated redirect before completion', true);
+
+  reset();
+  on((u) => u === url, () => new Response('oversized', { headers: { 'content-length': '11' } }));
+  assert.equal((await fetchRelease({ MAX_FETCH_RESPONSE_BYTES: '10' })).status, 413);
+  assert.equal(calls[0].opts.signal.aborted, true);
+  reset();
+  let cancelled = false;
+  on((u) => u === url, () => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(chunk); controller.enqueue(chunk); },
+    cancel() { cancelled = true; },
+  })));
+  const oversized = await fetchRelease({ MAX_FETCH_RESPONSE_BYTES: String(chunk.byteLength + 1) });
+  const capped = oversized.body.getReader();
+  assert.equal((await capped.read()).value.byteLength, chunk.byteLength);
+  await assert.rejects(capped.read(), /response too large/);
+  assert.equal(cancelled, true);
+  assert.equal(calls[0].opts.signal.aborted, true);
+  check('FO2 streaming enforces the declared and cumulative response size cap', true);
+
+  reset();
+  on((u) => u === url, () => new Response(new ReadableStream({})));
+  const stalled = await fetchRelease({ OFFICIAL_FETCH_TIMEOUT_MS: '25' });
+  assert.equal(stalled.status, 200);
+  await assert.rejects(stalled.arrayBuffer(), { name: 'TimeoutError' });
+  assert.equal(calls[0].opts.signal.aborted, true);
+  const abandoned = await fetchRelease({});
+  await abandoned.body.cancel();
+  assert.equal(calls[1].opts.signal.aborted, true);
+  check('FO3 the official deadline and downstream cancellation both terminate upstream', true);
+
+  const entry = { name: 'Fixture', downloadUrl: url, sha256: createHash('sha256').update(chunk).digest('hex') };
+  globalThis.fetch = async (path, options) => {
+    assert.equal(path, '/fetch?url=' + encodeURIComponent(url));
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.signal.aborted, false);
+    return new Response(chunk);
+  };
+  assert.deepEqual(await downloadOfficialCapability(entry), chunk);
+  await assert.rejects(downloadOfficialCapability({ ...entry, sha256: '0'.repeat(64) }), /SHA-256/);
+  globalThis.fetch = async () => new Response(null, { status: 504 });
+  await assert.rejects(downloadOfficialCapability(entry), { retryable: true, message: /timed out.*retry/ });
+  globalThis.fetch = async () => new Response(new ReadableStream({ start(controller) { controller.error(new Error()); } }));
+  await assert.rejects(downloadOfficialCapability(entry), { retryable: true, message: /interrupted.*retry/ });
+  check('FO4 the browser client checks SHA-256 and marks header timeouts and interrupted bodies retryable', true);
+}
 
 async function run() {
   // ---------- F1. missing url → 400 ----------
@@ -517,6 +590,7 @@ async function run() {
   }
 
   globalThis.fetch = realFetch;
+  await checkOfficialDownload();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }

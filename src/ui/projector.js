@@ -23,6 +23,8 @@
 //    can never appear here either.
 // ============================================================
 
+import { pausedTaskReason } from './task-budget.js';
+
 var LocusProjector = (function () {
   'use strict';
 
@@ -38,10 +40,12 @@ var LocusProjector = (function () {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       activeProviderSessionId: null,
-      runState: 'idle', // idle | running | interrupted
+      runState: 'idle', // idle | running | paused | interrupted
       schemaVersion: 2,
       persistenceState: 'healthy',
-      status: 'idle', // idle | running | completed | error | cancelled | session_changed | iteration_limit | persistence_error
+      status: 'idle', // idle | running | Harness task_end reason
+      pausedTask: null,
+      toolBudgetRenewal: null,
       items: [],
       meta: {
         toolCount: 0,
@@ -64,28 +68,27 @@ var LocusProjector = (function () {
   // a standalone result item if the call is missing (defensive only —
   // the runtime always pairs them).
   function attachToolResult(conv, event) {
+    const hasExitCode = Number.isInteger(event.exitCode);
+    const success = !!event.success && !(['bash', 'cloud_bash'].includes(event.tool) && hasExitCode && event.exitCode !== 0);
+    const result = {
+      backend: event.backend !== undefined ? event.backend : null,
+      success,
+      output: event.output !== undefined ? event.output : '',
+      operation: event.operation !== undefined ? event.operation : null,
+      ...(hasExitCode && { exitCode: event.exitCode }),
+    };
     for (var i = conv.items.length - 1; i >= 0; i--) {
       var it = conv.items[i];
       if (it.kind === 'tool' && !it.result) {
-        it.result = {
-          backend: event.backend !== undefined ? event.backend : null,
-          success: !!event.success,
-          output: event.output !== undefined ? event.output : '',
-          operation: event.operation !== undefined ? event.operation : null,
-        };
-        it.state = event.success ? 'done' : 'failed';
+        it.result = result;
+        it.state = success ? 'done' : 'failed';
         return it;
       }
     }
     return push(conv, {
       kind: 'tool_result',
       tool: event.tool || null,
-      result: {
-        backend: event.backend !== undefined ? event.backend : null,
-        success: !!event.success,
-        output: event.output !== undefined ? event.output : '',
-        operation: event.operation !== undefined ? event.operation : null,
-      },
+      result,
     });
   }
 
@@ -98,6 +101,8 @@ var LocusProjector = (function () {
       case 'task_start':
         conv.status = 'running';
         conv.runState = 'running';
+        conv.pausedTask = null;
+        conv.toolBudgetRenewal = null;
         if (typeof event.input === 'string' && event.input.trim()) {
           push(conv, {
             kind: 'user',
@@ -137,6 +142,11 @@ var LocusProjector = (function () {
         conv.meta.lastOperation = event.operation !== undefined ? event.operation : null;
         attachToolResult(conv, event);
         break;
+      case 'tool_budget_renewal': {
+        const { approved, reason, addedToolCalls, remaining, renewalsUsed, consecutiveErrors } = event;
+        conv.toolBudgetRenewal = { approved, reason, addedToolCalls, remaining, renewalsUsed, consecutiveErrors };
+        break;
+      }
       case 'assistant_text':
         push(conv, {
           kind: 'assistant', content: event.content !== undefined ? event.content : '',
@@ -149,12 +159,16 @@ var LocusProjector = (function () {
       case 'error':
         push(conv, { kind: 'error', code: event.code || null, message: event.message || '' });
         break;
-      case 'task_end':
+      case 'task_end': {
+        const reason = pausedTaskReason(event.reason);
+        conv.pausedTask = reason ? { reason } : null;
         conv.status = event.reason || 'completed';
-        conv.runState = event.reason === 'interrupted' || event.reason === 'persistence_error' ? 'interrupted' : 'idle';
+        conv.runState = reason ? 'paused'
+          : event.reason === 'interrupted' || event.reason === 'persistence_error' ? 'interrupted' : 'idle';
         if (event.reason === 'persistence_error') conv.persistenceState = 'degraded';
         conv.updatedAt = new Date().toISOString();
         break;
+      }
     }
     return conv;
   }

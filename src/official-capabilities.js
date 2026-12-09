@@ -1,11 +1,9 @@
-const CATALOG_URL = 'https://raw.githubusercontent.com/boccchi2993/locus-example-capabilities/79ace33c7ed5916c3ea91ba4df8d0d987f76b217/catalog.json';
-const RELEASE_BASE = 'https://github.com/boccchi2993/locus-example-capabilities/releases/download/';
-const RELEASE_PATH = /^([a-z0-9]+(?:-[a-z0-9]+)*)(?:%40|@)(\d+\.\d+\.\d+)\/\1-\2\.locus$/;
+import { isOfficialCapabilityDownload, OFFICIAL_RELEASE_BASE } from './official-release-url.js';
 
-export function isOfficialCapabilityDownload(url) {
-  return typeof url === 'string' && url.startsWith(RELEASE_BASE)
-    && RELEASE_PATH.test(url.slice(RELEASE_BASE.length));
-}
+export { isOfficialCapabilityDownload } from './official-release-url.js';
+
+const CATALOG_URL = 'https://raw.githubusercontent.com/boccchi2993/locus-example-capabilities/79ace33c7ed5916c3ea91ba4df8d0d987f76b217/catalog.json';
+const DOWNLOAD_TIMEOUT_MS = 130000; // leave room for the relay's 120s deadline
 
 export function parseOfficialCapabilityCatalog(value) {
   if (!Array.isArray(value) || !value.length) throw new Error('The official capability catalog is empty or invalid.');
@@ -14,7 +12,7 @@ export function parseOfficialCapabilityCatalog(value) {
     const { id, version, name, summary, downloadUrl, sha256 } = entry || {};
     if (typeof id !== 'string' || typeof version !== 'string'
       || !isOfficialCapabilityDownload(downloadUrl)
-      || downloadUrl !== RELEASE_BASE + id + '%40' + version + '/' + id + '-' + version + '.locus'
+      || downloadUrl !== OFFICIAL_RELEASE_BASE + id + '%40' + version + '/' + id + '-' + version + '.locus'
       || typeof name !== 'string' || !name.trim()
       || typeof summary !== 'string' || !summary.trim()
       || typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256)
@@ -45,14 +43,33 @@ export async function downloadOfficialCapability(entry) {
   if (!isOfficialCapabilityDownload(entry.downloadUrl)) throw new Error('Invalid official capability URL.');
   // GitHub Release assets do not provide browser CORS headers. Use the
   // existing bounded GET relay without forwarding any browser credentials.
-  const response = await fetch('/fetch?url=' + encodeURIComponent(entry.downloadUrl), {
-    credentials: 'omit', signal: AbortSignal.timeout(35000),
-  });
+  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
+  let response;
+  let bytes;
+  try {
+    response = await fetch('/fetch?url=' + encodeURIComponent(entry.downloadUrl), { credentials: 'omit', signal });
+    if (response.ok) bytes = new Uint8Array(await response.arrayBuffer());
+  } catch (cause) {
+    if (signal.aborted) throw downloadTimeout(entry, cause);
+    throw retryableDownloadError('The download of ' + entry.name + ' was interrupted. Please retry.', cause);
+  }
+  if (response.status === 504) throw downloadTimeout(entry);
   if (response.status === 404) throw new Error('This release asset is currently unavailable.');
-  if (!response.ok) throw new Error('Could not download ' + entry.name + ' (HTTP ' + response.status + ').');
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!response.ok) {
+    const message = 'Could not download ' + entry.name + ' (HTTP ' + response.status + ').';
+    if (response.status >= 500 || response.status === 429) throw retryableDownloadError(message + ' Please retry.');
+    throw new Error(message);
+  }
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
   if (sha256 !== entry.sha256) throw new Error('The download did not match the official SHA-256 checksum.');
   return bytes;
+}
+
+function retryableDownloadError(message, cause) {
+  return Object.assign(new Error(message, { cause }), { retryable: true });
+}
+
+function downloadTimeout(entry, cause) {
+  return retryableDownloadError('The download of ' + entry.name + ' timed out. Please retry.', cause);
 }

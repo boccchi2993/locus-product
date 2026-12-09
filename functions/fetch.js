@@ -34,6 +34,9 @@
 //   jar)
 // - upstream timeout (FETCH_TIMEOUT_MS, default 30s) → 504; it covers the
 //   FULL lifecycle: request start → headers → body complete
+// - official Release asset GETs stream within a separate body-inclusive
+//   deadline (OFFICIAL_FETCH_TIMEOUT_MS, default 120s). Failures after
+//   headers terminate the response stream.
 // - request body cap (MAX_FETCH_REQUEST_BYTES, default 2MB) → 413
 // - response size cap (MAX_FETCH_RESPONSE_BYTES, default 16MB) → 413
 // - redirects followed up to MAX_FETCH_REDIRECTS (default 5), every hop
@@ -53,6 +56,8 @@
 //   match the deployment origin (blocks other web pages — including the
 //   legacy GET form — from driving the relay; not an auth system for
 //   non-browser clients — docs/NETWORK-RUNTIME.md, "Relay openness")
+
+import { isOfficialCapabilityDownload } from '../src/official-release-url.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -110,9 +115,9 @@ function getMaxRequestBytes(env) {
   return Number.isFinite(configured) && configured > 0 ? configured : 2 * 1024 * 1024;
 }
 
-function getTimeoutMs(env) {
-  const configured = Number.parseInt(env.FETCH_TIMEOUT_MS || '', 10);
-  return Number.isFinite(configured) && configured > 0 ? configured : 30000;
+function getTimeoutMs(env, officialDownload) {
+  const configured = Number.parseInt(officialDownload ? env.OFFICIAL_FETCH_TIMEOUT_MS : env.FETCH_TIMEOUT_MS, 10);
+  return Number.isFinite(configured) && configured > 0 ? configured : officialDownload ? 120000 : 30000;
 }
 
 function getMaxRedirects(env) {
@@ -423,21 +428,7 @@ async function readResponseCapped(upstream, maxBytes, controller) {
 // headers, byte-exact body, final-URL exposure, de-privileged rendering.
 // HEAD requests never carry a body: the declared entity length is
 // forwarded when the upstream provided one, and nothing is read.
-async function buildUpstreamResponse(upstream, finalUrl, maxBytes, controller, timeoutMs, method) {
-  let bytes = new Uint8Array(0), bodyError, timedOut;
-  if (method !== 'HEAD') {
-    try {
-      ({ bytes, error: bodyError, timedOut } = await readResponseCapped(upstream, maxBytes, controller));
-    } catch (e) {
-      if (controller.signal.aborted) {
-        return relayError(504, 'Upstream timed out after ' + timeoutMs + 'ms', 'network_timeout');
-      }
-      return relayError(502, 'Upstream body read failed');
-    }
-    if (timedOut) return relayError(504, 'Upstream timed out after ' + timeoutMs + 'ms', 'network_timeout');
-    if (bodyError) return bodyError;
-  }
-
+function frameUpstreamResponse(upstream, finalUrl, method, body, bufferedLength) {
   const headers = new Headers(CORS_HEADERS);
   headers.set('X-Locus-Final-URL', finalUrl);
   // Pass the upstream's own headers through (minus hop-by-hop machinery,
@@ -469,32 +460,110 @@ async function buildUpstreamResponse(upstream, finalUrl, maxBytes, controller, t
     headers.set('Content-Security-Policy', 'sandbox');
   }
   headers.set('Content-Type', contentType);
-  headers.set('Content-Length', String(bytes.byteLength));
-  return new Response(bytes, { status: upstream.status, headers });
+  if (bufferedLength !== undefined) headers.set('Content-Length', String(bufferedLength));
+  else headers.delete('Content-Encoding'); // the Fetch body supplies decoded bytes
+  return new Response(body, { status: upstream.status, headers });
+}
+
+function streamReleaseBody(body, maxBytes, controller, cleanup) {
+  const reader = body.getReader();
+  let received = 0;
+  let finished = false;
+  let onAbort;
+
+  function finish() {
+    finished = true;
+    cleanup();
+    controller.signal.removeEventListener('abort', onAbort);
+    try { reader.releaseLock(); } catch { /* a pending read can still own the lock */ }
+  }
+
+  function cancel(reason) {
+    if (finished) return;
+    const cancellation = reader.cancel(reason).catch(() => {});
+    finish();
+    controller.abort(reason);
+    return cancellation;
+  }
+
+  return new ReadableStream({
+    start(downstream) {
+      onAbort = () => {
+        downstream.error(controller.signal.reason);
+        void cancel(controller.signal.reason);
+      };
+      if (controller.signal.aborted) onAbort();
+      else controller.signal.addEventListener('abort', onAbort, { once: true });
+    },
+    async pull(downstream) {
+      try {
+        const { done, value } = await reader.read();
+        if (finished) return;
+        if (done) {
+          finish();
+          downstream.close();
+          return;
+        }
+        received += value.byteLength;
+        if (received > maxBytes) throw new Error('Upstream response too large');
+        downstream.enqueue(value);
+      } catch (error) {
+        if (finished) return;
+        downstream.error(error);
+        void cancel(error);
+      }
+    },
+    cancel,
+  }, { highWaterMark: 0 });
 }
 
 // Shared pipeline for both request forms. One AbortController governs the
 // whole lifecycle: fetch start → headers → body complete. `redirectMode`
 // (C3 envelope field, POST form only): 'follow' (default) keeps the
 // validated multi-hop behavior, 'manual' returns the first 3xx verbatim.
-async function handleRelayRequest({ method, target, headers, body, env, redirectMode }) {
-  const timeoutMs = getTimeoutMs(env);
+async function handleRelayRequest({ method, target, headers, body, env, redirectMode, officialDownload = false }) {
+  const timeoutMs = getTimeoutMs(env, officialDownload);
   const maxBytes = getMaxResponseBytes(env);
   const maxRedirects = getMaxRedirects(env);
   const sideEffecting = method !== 'GET' && method !== 'HEAD';
 
   const controller = new AbortController();
   controller._locusTimeoutMs = timeoutMs;
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timeoutMessage = 'Upstream timed out after ' + timeoutMs + 'ms';
+  const timer = setTimeout(() => controller.abort(new DOMException(timeoutMessage, 'TimeoutError')), timeoutMs);
+  const cleanup = () => clearTimeout(timer);
+  let streaming = false;
   try {
     const executed = await executeUpstream({
       method, target, headers, body, maxRedirects, sideEffecting, controller,
       redirectMode: redirectMode === 'manual' ? 'manual' : 'follow',
     });
     if (executed.error) return executed.error;
-    return await buildUpstreamResponse(executed.upstream, executed.finalUrl, maxBytes, controller, timeoutMs, method);
+    const { upstream, finalUrl } = executed;
+    if (officialDownload && upstream.status === 200 && upstream.body) {
+      const declared = Number.parseInt(upstream.headers.get('content-length') || '', 10);
+      if (declared > maxBytes) {
+        controller.abort();
+        void upstream.body.cancel().catch(() => {});
+        return relayError(413, 'Upstream response too large', 'network_response_too_large');
+      }
+      const stream = streamReleaseBody(upstream.body, maxBytes, controller, cleanup);
+      const response = frameUpstreamResponse(upstream, finalUrl, method, stream);
+      streaming = true;
+      return response;
+    }
+    if (method === 'HEAD') return frameUpstreamResponse(upstream, finalUrl, method, null);
+    try {
+      const { bytes, error, timedOut } = await readResponseCapped(upstream, maxBytes, controller);
+      if (timedOut) return relayError(504, timeoutMessage, 'network_timeout');
+      if (error) return error;
+      return frameUpstreamResponse(upstream, finalUrl, method, bytes, bytes.byteLength);
+    } catch (e) {
+      if (controller.signal.aborted) return relayError(504, timeoutMessage, 'network_timeout');
+      return relayError(502, 'Upstream body read failed');
+    }
   } finally {
-    clearTimeout(timer);
+    if (!streaming) cleanup();
   }
 }
 
@@ -579,7 +648,9 @@ export async function onRequestGet(context) {
   const { target, error: targetError } = parseTarget(pageUrl.searchParams.get('url'));
   if (targetError) return targetError;
 
-  return await handleRelayRequest({ method: 'GET', target, headers: undefined, body: undefined, env });
+  return await handleRelayRequest({
+    method: 'GET', target, env, officialDownload: isOfficialCapabilityDownload(target.href),
+  });
 }
 
 // ------------------------------------------------------------

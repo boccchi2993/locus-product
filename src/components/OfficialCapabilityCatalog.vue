@@ -15,7 +15,7 @@
           <button v-else class="rail-btn" type="button"
             :disabled="store.busy || store.cancelling || !!store.officialCapabilityImportId"
             @click="install(entry.id)">
-            {{ store.officialCapabilityImportId === entry.id ? 'Downloading…' : 'Install' }}
+            {{ store.officialCapabilityImportId === entry.id ? 'Downloading…' : installError?.id === entry.id && installError.retryable ? 'Retry' : 'Install' }}
           </button>
         </div>
         <p class="hint">{{ entry.summary }}</p>
@@ -60,7 +60,7 @@ async function install(id) {
   try {
     await beginOfficialCapabilityImport(id);
   } catch (error) {
-    installError.value = { id, message: error.message };
+    installError.value = { id, message: error.message, retryable: error.retryable === true };
   }
 }
 </script>
