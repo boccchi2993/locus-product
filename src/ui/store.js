@@ -83,6 +83,7 @@ import { parseMentions } from './mentions.js';
 // M3c: the presentation projector — the store imports it explicitly
 // (the classic global read is gone with the classic script tag).
 import { LocusProjector } from './projector.js';
+import { createStreamController } from './stream-controller.js';
 // M2c (repository split): the PUBLIC capability declarations + the Product
 // compatibility check. The Product owns the decision (contract §5); the
 // cores only declare.
@@ -1496,7 +1497,8 @@ export const store = reactive({
   liveConversationId: null, // conversation bound to the current AgentSession session
 
   busy: false,
-  cancelling: false,
+  stream: { conversationId: null, phase: 'idle', text: '', reasoning: '' },
+  get cancelling() { return this.stream.phase === 'aborting'; },
 
   // Projection of the ApprovalController's canonical pending state (set
   // via its onChange hook). Null = nothing awaiting a human decision.
@@ -1648,6 +1650,8 @@ function productModelTransportOpts() {
   };
 }
 
+const streamController = createStreamController({ onChange: (state) => { store.stream = state; } });
+
 function productModelClient(body, opts) {
   return createModelClient({ config: productModelConfig(), ...productModelTransportOpts() })
     .call(Object.assign({ model: productModel.model }, body), opts);
@@ -1655,11 +1659,8 @@ function productModelClient(body, opts) {
 
 function wiredModelClient(body, opts) {
   const h = hooks();
-  const invoke = () => (h && typeof h.modelClient === 'function')
-    ? h.modelClient(body, opts)
-    : createModelClient({ config: productModelConfig(), ...productModelTransportOpts() })
-      .call(Object.assign({ model: productModel.model }, body), opts);
-  return invoke().catch(async (e) => {
+  const call = h && typeof h.modelClient === 'function' ? h.modelClient.bind(h) : productModelClient;
+  return streamController.call(call, body, opts).catch(async (e) => {
     // Authoritative provider rejection of IMAGE input (docs/IMAGE-INPUT.md):
     // ONLY an explicit model-level capability rejection (classifier kind
     // 'model_unsupported' — e.g. "this model does not support image input")
@@ -1912,8 +1913,12 @@ function handleRuntimeEvent(event) {
   }
   const conv = store.conversations.find((c) => c.id === targetId);
   if (conv) {
-    LocusProjector.projectEvent(conv, event);
-    conv.presentationSequence = (conv.presentationSequence || 0) + 1;
+    streamController.project(conv, event, (entry) => {
+      LocusProjector.projectEvent(conv, entry);
+      conv.presentationSequence = (conv.presentationSequence || 0) + 1;
+      PersistenceServiceInstance?.appendPresentationEvent(conv.id, conv.presentationSequence, entry)
+        .catch((e) => reportPersistenceIssue(e, 'Presentation event could not be saved'));
+    });
     if (event.type === 'task_start') {
       conv.runState = 'running';
       snapshotTaskDownloadWrites(targetId);
@@ -1924,10 +1929,6 @@ function handleRuntimeEvent(event) {
       if (event.reason === 'persistence_error') conv.persistenceState = 'degraded';
     }
     persistConversation(conv);
-    if (PersistenceServiceInstance) {
-      PersistenceServiceInstance.appendPresentationEvent(conv.id, conv.presentationSequence, event)
-        .catch((e) => reportPersistenceIssue(e, 'Presentation event could not be saved'));
-    }
   }
   if (event.type === 'tool_result') store.telemetryVersion++;
   // The harness task runner observes the pipeline LAST: it records
@@ -2003,7 +2004,7 @@ const taskRunner = createTaskRunner({
     }
     taskEventTargets.delete(task.id);
     store.busy = false;
-    store.cancelling = false;
+    streamController.settle();
     // C3 §8.5/§6.7: any still-pending elicitation form settles cancelled
     // with the task (idempotent second insurance beside the task's own
     // signal), and THIS task's MCP port is dropped — the real runtime
@@ -2617,7 +2618,6 @@ async function prepareTask(task) {
   // boot's conversation/session restoration.
   if (persistenceBootPromise && !persistenceBootComplete) {
     store.busy = true;
-    store.cancelling = false;
     try { await persistenceBootPromise; } catch (e) {}
   }
 
@@ -2669,7 +2669,6 @@ async function prepareTask(task) {
 
   store.plusMenuOpen = false;
   store.busy = true;
-  store.cancelling = false;
   // Bind this task's events to the conversation that is live NOW, before
   // run() starts. If newTask()/mountFolder() later moves liveConversationId
   // while this task is still settling, its tail events still land here.
@@ -2970,20 +2969,7 @@ export async function submitWithMentions(text) {
 }
 
 export function cancelTask() {
-  // Pre-run AND in-run cancellation share the task-lifetime controller
-  // owned by the harness runner (previously the pre-run window used a
-  // separate pendingCancel flag). The session-level cancel is kept for
-  // the run phase: with the real AgentSession it aborts the very same
-  // task controller (handed over via run({ controller })); sessions that
-  // create their own controller (standalone harnesses, test fakes) are
-  // still cancelled through it.
-  const task = taskRunner.activeTask();
-  if (!task) return;
-  if (!task.signal.aborted) {
-    task.cancel('user');
-    if (session.task) session.cancel();
-    store.cancelling = true;
-  }
+  streamController.cancel(taskRunner.activeTask(), session);
 }
 
 // ---------- workspace ----------

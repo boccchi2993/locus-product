@@ -38,7 +38,8 @@
            during the task (if any) render as the 本次生成的文件 row. -->
       <div v-else-if="item.kind === 'assistant'" class="item item-assistant">
         <div class="assistant-text">
-          <template v-for="(seg, si) in segments(item.content)" :key="si">
+          <div v-if="item.partial" class="stream-text">{{ item.content }}</div>
+          <template v-else v-for="(seg, si) in segments(item.content)" :key="si">
             <div v-if="seg.type === 'code'" class="md-code" data-testid="md-code-block">
               <div class="md-code-head">
                 <span v-if="seg.lang" class="md-code-lang">{{ seg.lang }}</span>
@@ -73,6 +74,11 @@
       </div>
     </template>
 
+    <ReasoningItem v-if="stream?.reasoning" :item="{ content: stream.reasoning }" />
+    <div v-if="stream?.text" class="item item-assistant" data-testid="streaming-answer">
+      <div class="assistant-text stream-text">{{ stream.text }}</div>
+    </div>
+
     <div v-if="conversation.status === 'running'" class="item item-working">
       <span class="working-dot"></span>Working…
     </div>
@@ -80,6 +86,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue';
 import ReasoningItem from './ReasoningItem.vue';
 import ToolCallItem from './ToolCallItem.vue';
 import ToolResultItem from './ToolResultItem.vue';
@@ -89,6 +96,7 @@ import { store } from '../ui/store.js';
 import { splitMentionFragments } from '../ui/mentions.js';
 
 const props = defineProps({ conversation: { type: Object, required: true } });
+const stream = computed(() => store.stream.conversationId === props.conversation.id ? store.stream : null);
 
 // Parsed segments memoize per content string: timeline items are
 // immutable once appended, so the parse runs once per message.
@@ -153,3 +161,7 @@ const copyCode = async (seg, ev) => {
 const mentionFragments = (text) =>
   splitMentionFragments(text, (store.capabilities || []).map((c) => c.id));
 </script>
+
+<style scoped>
+.stream-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>

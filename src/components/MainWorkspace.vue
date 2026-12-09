@@ -92,11 +92,18 @@ const contextToggleLabel = computed(() => {
 
 const scrollEl = ref(null);
 watch(
-  () => conversation.value && conversation.value.items.length,
-  async () => {
-    await nextTick();
+  [
+    () => conversation.value?.items.length,
+    () => conversation.value && store.stream.conversationId === conversation.value.id
+      ? store.stream.text.length + store.stream.reasoning.length : 0,
+  ],
+  async ([itemCount], [previousCount]) => {
     const el = scrollEl.value;
-    if (el) el.scrollTop = el.scrollHeight;
+    const wasNearBottom = el && el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    await nextTick();
+    if (scrollEl.value && (itemCount !== previousCount || wasNearBottom)) {
+      scrollEl.value.scrollTop = scrollEl.value.scrollHeight;
+    }
   }
 );
 </script>

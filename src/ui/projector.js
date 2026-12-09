@@ -118,6 +118,7 @@ var LocusProjector = (function () {
           kind: 'reasoning',
           content: event.content !== undefined ? event.content : '',
           presentation: event.presentation || 'raw',
+          ...(event.partial && { partial: true }),
         });
         break;
       case 'tool_call':
@@ -137,7 +138,10 @@ var LocusProjector = (function () {
         attachToolResult(conv, event);
         break;
       case 'assistant_text':
-        push(conv, { kind: 'assistant', content: event.content !== undefined ? event.content : '' });
+        push(conv, {
+          kind: 'assistant', content: event.content !== undefined ? event.content : '',
+          ...(event.partial && { partial: true }),
+        });
         break;
       case 'warning':
         push(conv, { kind: 'warning', code: event.code || null, message: event.message || '' });

@@ -80,7 +80,9 @@ async function checkEventStreams() {
   });
   const reader = response.body.getReader();
   assert.equal(live.accept, 'text/event-stream');
-  assert.equal(response.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+  assert.equal(response.headers.get('content-type'), 'text/event-stream');
+  assert.equal(response.headers.get('cache-control'), 'no-cache');
+  assert.equal(response.headers.get('x-accel-buffering'), 'no');
   assert.equal(response.headers.get('x-locus-relay'), '1');
   assert.equal(decode((await reader.read()).value), 'data: first\n\n');
   await delay(30);
@@ -132,6 +134,28 @@ async function checkEventStreams() {
   assert.equal(unauthorized.status, 401);
   assert.deepEqual(await unauthorized.json(), { error: 'Invalid key' });
   check('P16 an SSE request preserves a provider JSON error', true);
+
+  const bodyOptIn = eventStreamFixture();
+  bodyOptIn.source.enqueue(encode('data: body opt-in\n\n'));
+  bodyOptIn.source.close();
+  const bodyResponse = await onRequestPost({ request: new Request('https://pages.test/proxy', {
+    method: 'POST',
+    headers: { 'X-Target-URL': 'https://api.upstream.test/v1/messages' },
+    body: JSON.stringify({ stream: true }),
+  }) });
+  assert.equal(bodyOptIn.accept, 'text/event-stream');
+  assert.equal(bodyResponse.headers.get('content-type'), 'text/event-stream');
+  assert.equal(await bodyResponse.text(), 'data: body opt-in\n\n');
+  check('P17 a JSON stream flag opts in without Accept', true);
+
+  globalThis.fetch = async (_url, { signal }) => {
+    await delay(5000, undefined, { signal });
+  };
+  const lateHeaders = await onRequestPost({
+    request: request(), env: { PROXY_STREAM_TIMEOUT_MS: '25' },
+  });
+  assert.equal(lateHeaders.status, 504);
+  check('P18 the header wait is bounded for an SSE request', true);
 }
 
 async function run() {

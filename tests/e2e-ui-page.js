@@ -155,7 +155,7 @@
     await waitFor(() => L.store.busy, 3000);
     await waitFor(() => !!L.session.task, 5000);
     const cancelBtn = $('.cancel-btn');
-    check('U22 cancel button while busy', !!cancelBtn && /Cancel/.test(cancelBtn.textContent));
+    check('U22 Stop generating button while busy', !!cancelBtn && /Stop generating/.test(cancelBtn.textContent));
     cancelBtn.click();
     await settle(p1, 'button cancel');
     await sleep(80);

@@ -82,8 +82,9 @@
             class="send-btn cancel-btn"
             type="button"
             :disabled="store.cancelling"
+            data-testid="stop-generation"
             @click="cancelTask"
-          >{{ store.cancelling ? 'Cancelling…' : 'Cancel' }}</button>
+          >{{ store.cancelling ? 'Stopping…' : 'Stop generating' }}</button>
           <button
             v-else
             class="send-btn"

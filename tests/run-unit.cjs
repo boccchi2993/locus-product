@@ -8,6 +8,7 @@ const SUITES = [
   'persistence-audit.test.cjs',
   'provider-replay-persistence.test.cjs',
   'proxy.test.mjs',
+  'stream-controller.test.mjs',
   'fetch.test.mjs',
   'runtime-visibility.test.cjs',
   'capability-composition.test.cjs',
