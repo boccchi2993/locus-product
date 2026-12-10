@@ -27,17 +27,29 @@
 
     <div class="recents-label">Recents</div>
     <nav class="recents" aria-label="Recent tasks">
-      <button
-        v-for="conv in filteredRecents"
-        :key="conv.id"
-        class="recent-item"
-        :class="{ active: conv.id === store.activeConversationId }"
-        type="button"
-        @click="onOpenConversation(conv.id)"
-      >
-        <span class="recent-title">{{ conv.title }}</span>
-        <span class="recent-status" :data-status="conv.status">{{ statusLabel(conv.status) }}</span>
-      </button>
+      <div v-for="conv in filteredRecents" :key="conv.id" class="recent-entry">
+        <div class="recent-row">
+          <button class="recent-item" :class="{ active: conv.id === store.activeConversationId }"
+            type="button" @click="onOpenConversation(conv.id)">
+            <span class="recent-title">{{ conv.title }}</span>
+            <span class="recent-status" :data-status="conv.status">{{ statusLabel(conv.status) }}</span>
+          </button>
+          <button class="recent-delete" type="button" :aria-label="'Delete ' + conv.title" title="Delete task"
+            :aria-expanded="deleteArmId === conv.id"
+            :disabled="store.busy || store.cancelling || deleting" @click="armDelete(conv.id)">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+              <path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4.2 4.5l.6 8.8h6.4l.6-8.8M7 7v4.2M9 7v4.2"/>
+            </svg>
+          </button>
+        </div>
+        <div v-if="deleteArmId === conv.id" class="recent-confirm" @keydown.esc.stop.prevent="armDelete(conv.id)">
+          <span>Delete this conversation?</span>
+          <button class="rail-btn" type="button" :disabled="deleting" @click="armDelete(conv.id)">Cancel</button>
+          <button class="rail-btn danger" type="button" :disabled="store.busy || store.cancelling || deleting"
+            data-testid="recent-delete-confirm" @click="confirmDelete(conv.id)">Delete</button>
+        </div>
+      </div>
+      <p v-if="deleteError" class="hint storage-notice" role="alert">{{ deleteError }}</p>
       <div v-if="!filteredRecents.length" class="recents-empty">No tasks yet</div>
     </nav>
     <p class="recents-note">Tasks are stored locally in this browser profile; they are not synced to a cloud service.</p>
@@ -59,8 +71,31 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
-import { store, newTask, openConversation } from '../ui/store.js';
+import { computed, ref } from 'vue';
+import { store, newTask, openConversation, deleteConversation } from '../ui/store.js';
+
+const deleteArmId = ref(null);
+const deleting = ref(false);
+const deleteError = ref('');
+
+function armDelete(id) {
+  if (deleting.value) return;
+  deleteArmId.value = deleteArmId.value === id ? null : id;
+  deleteError.value = '';
+}
+
+async function confirmDelete(id) {
+  deleting.value = true;
+  deleteError.value = '';
+  try {
+    await deleteConversation(id);
+    deleteArmId.value = null;
+  } catch (error) {
+    deleteError.value = error.message;
+  } finally {
+    deleting.value = false;
+  }
+}
 
 // Choosing a destination from the sidebar also closes the mobile drawer;
 // on desktop the flag is meaningless (the sidebar is statically in flow).

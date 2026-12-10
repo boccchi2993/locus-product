@@ -1,9 +1,10 @@
 <template>
-  <div class="tool-result" :class="{ standalone, failed: result && !result.success }">
+  <div class="tool-result" :class="{ standalone, failed: status.failed }">
     <div class="result-meta">
-      <span v-if="result" class="result-mark" :class="result.success ? 'ok' : 'fail'">
-        {{ result.success ? '✓' : '✗' }}
+      <span v-if="result" class="result-mark" :class="status.failed ? 'fail' : 'ok'">
+        {{ status.failed ? '✗' : '✓' }}
       </span>
+      <span v-if="status.exitCodeLabel" class="tool-exit-code">{{ status.exitCodeLabel }}</span>
       <!-- Backend badge comes ONLY from runtime event metadata. -->
       <span v-if="result && result.backend" class="backend-badge" :data-backend="result.backend">
         {{ result.backend }}
@@ -23,6 +24,7 @@
 
 <script setup>
 import { ref, computed } from 'vue';
+import { toolResultPresentation } from '../ui/timeline-presentation.js';
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -30,6 +32,7 @@ const props = defineProps({
 });
 
 const result = computed(() => props.item.result);
+const status = computed(() => toolResultPresentation(props.item));
 const output = computed(() => (result.value && result.value.output) || '');
 const isLong = computed(() => output.value.length > 600 || output.value.split('\n').length > 8);
 const open = ref(false);

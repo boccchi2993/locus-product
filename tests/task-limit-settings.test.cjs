@@ -239,6 +239,30 @@ function seededTaskLimitsConfig(v) {
       JSON.stringify(seen));
   }
 
+  {
+    const setter = [];
+    let initial;
+    const m = await loadStoreWithSessionFactory((deps) => {
+      initial = { limitRenewals: deps.limitRenewals, maxRenewals: deps.maxRenewals };
+      return { generation: 1, setToolBudgetRenewals: (settings) => setter.push(settings) };
+    });
+    await m.whenBooted;
+    check('TLM7 renewal defaults reach the session constructor', initial.limitRenewals === false && initial.maxRenewals === 2);
+    Object.assign(m.store.settings, { limitRenewals: true, maxRenewals: '5' });
+    await m.persistSettingsIfNeeded();
+    const last = setter.at(-1);
+    check('TLM7 applying settings sends typed renewal options to the live session', last.limitRenewals === true && last.maxRenewals === 5);
+    const restored = await loadStore(null, { reset: false });
+    await restored.whenBooted;
+    check('TLM7 renewal settings are restored on reload', restored.store.settings.limitRenewals === true
+      && restored.store.settings.maxRenewals === 5);
+    Object.assign(restored.store.settings, { limitRenewals: false, maxRenewals: '3.5' });
+    await restored.persistSettingsIfNeeded();
+    const loaded = await (await persistenceInstancePromise).loadSettings();
+    check('TLM7 explicit false persists and invalid renewal counts fall back to two', loaded.limitRenewals === 'false'
+      && loaded.maxRenewals === '2');
+  }
+
   console.log('---');
   console.log('task-limit-settings.test.cjs: ' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);

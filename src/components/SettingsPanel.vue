@@ -18,60 +18,27 @@
         <section class="settings-section" data-testid="model-section">
           <div class="section-label">Model</div>
           <div class="field">
+            <label for="set-provider">Provider</label>
+            <select id="set-provider" :value="selectedProvider" :disabled="store.settingsTesting" @change="selectProvider">
+              <option v-for="(preset, id) in MODEL_PRESETS" :key="id" :value="id">{{ preset.label }}</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <div class="field" :class="{ 'needs-model-key': !store.settings.apiKey.trim() }">
             <label for="set-api-key">API key</label>
-            <input id="set-api-key" v-model="store.settings.apiKey" type="password" placeholder="sk-…" spellcheck="false" autocomplete="off">
+            <input id="set-api-key" v-model="store.settings.apiKey" type="password" placeholder="Enter your provider API key" spellcheck="false" autocomplete="off">
           </div>
           <div class="field">
-            <label for="set-api-base">API endpoint</label>
-            <input id="set-api-base" v-model="store.settings.apiBase" type="text" spellcheck="false" autocomplete="off">
-          </div>
-          <div class="field">
-            <label for="set-model">Model</label>
+            <label for="set-model">Model name</label>
             <input id="set-model" v-model="store.settings.model" type="text" spellcheck="false" autocomplete="off">
           </div>
-          <div class="field">
-            <label for="set-max-tokens">Max output tokens</label>
-            <input id="set-max-tokens" v-model.number="store.settings.maxTokens" type="number" min="1" step="1" inputmode="numeric">
-            <div class="hint">Upper bound for one model reply. Mainstream models support 128K+; lower it if the provider rejects the request. Locus never guesses it from the model name.</div>
-          </div>
-          <div class="field">
-            <label for="set-max-tool-calls">Tool call limit per task</label>
-            <input id="set-max-tool-calls" data-testid="set-max-tool-calls" v-model.number="store.settings.maxToolCalls" type="number" min="8" max="1000" step="1" inputmode="numeric">
-            <div class="hint">The task pauses when the limit is reached; send 继续 in the same conversation to resume. Raising it lets a single task consume more tokens.</div>
-          </div>
-          <div class="field">
-            <label for="set-tool-result-max-chars">Tool result limit (characters)</label>
-            <input id="set-tool-result-max-chars" data-testid="set-tool-result-max-chars" v-model.number="store.settings.toolResultMaxChars" type="number" min="2000" max="400000" step="1" inputmode="numeric">
-            <div class="hint">Tool output longer than this is truncated; the full text is saved to a history file. With a context window set, the effective limit is at most about 20% of that window.</div>
-          </div>
-          <div class="field">
-            <label for="set-context-window">Context window (tokens) <span class="hint-inline">optional</span></label>
-            <input id="set-context-window" v-model.number="store.settings.contextWindow" type="number" min="1" step="1" inputmode="numeric" placeholder="unknown">
-            <div class="hint">Optional: the model's total context size. When set, Locus keeps each request within it, calibrated from the token counts the provider reports. Leave empty if unknown; Locus never guesses it from the model name.</div>
-          </div>
-          <div class="field">
-            <label for="set-dialect">API dialect</label>
-            <select id="set-dialect" v-model="store.settings.dialect">
-              <option value="auto">auto — detect from endpoint</option>
-              <option value="openai">openai — OpenAI-compatible</option>
-              <option value="anthropic">anthropic — Anthropic-compatible</option>
-            </select>
-            <div class="hint">Set manually when a gateway or corporate proxy cannot be auto-detected.</div>
-          </div>
-          <div class="field">
-            <label for="set-proxy">Relay / proxy <span class="hint-inline">optional</span></label>
-            <input id="set-proxy" v-model="store.settings.proxy" type="text" placeholder="https://your-proxy.workers.dev" spellcheck="false" autocomplete="off">
-            <div class="hint">Routes the model call through your own relay to work around CORS. Empty = direct.</div>
-          </div>
-
           <div class="field check-field">
             <label class="check-row">
-              <input v-model="store.settings.remember" type="checkbox">
-              Remember API key on this device (local browser profile)
+              <input v-model="store.settings.remember" data-testid="settings-remember-api-key" type="checkbox">
+              Remember API key on this device
             </label>
             <div class="hint">Saved in this browser on this device. Uncheck on a shared computer.</div>
           </div>
-
           <div class="model-test">
             <button class="rail-btn primary" type="button" data-testid="settings-test-connection" :disabled="store.settingsTesting" @click="testConnection">
               {{ store.settingsTesting ? 'Testing…' : 'Test connection' }}
@@ -80,6 +47,62 @@
               {{ store.settingsResult.message }}
             </div>
           </div>
+          <details ref="advancedEl" class="settings-advanced" data-testid="settings-advanced">
+            <summary class="section-label">Advanced</summary>
+            <div class="settings-advanced-fields">
+              <div class="field">
+                <label for="set-api-base">API endpoint</label>
+                <input id="set-api-base" v-model="store.settings.apiBase" type="text" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="set-max-tokens">Max output tokens <span class="hint-inline">optional</span></label>
+                <input id="set-max-tokens" v-model.number="store.settings.maxTokens" type="number" min="1" step="1" inputmode="numeric" placeholder="Model default">
+                <div class="hint">Leave blank to use the model's native output limit; Anthropic uses a safe default when blank. Selecting a preset with a different endpoint, protocol, or model clears a manual cap. 留空由模型按原生上限输出；Anthropic 协议留空自动使用安全默认值。选择端点、协议或模型身份不同的预设会清除手动上限。</div>
+              </div>
+              <div class="field">
+                <label for="set-max-tool-calls">Tool call limit per task</label>
+                <input id="set-max-tool-calls" data-testid="set-max-tool-calls" v-model.number="store.settings.maxToolCalls" type="number" min="8" max="1000" step="1" inputmode="numeric">
+                <div class="hint">The task pauses when the limit is reached. Use Continue in the timeline to resume. Raising it lets a single task consume more tokens.</div>
+              </div>
+              <div class="field check-field">
+                <label class="check-row">
+                  <input v-model="store.settings.limitRenewals" data-testid="set-limit-renewals" type="checkbox">
+                  限制续期次数（Limit budget renewals）
+                </label>
+                <div class="hint">开启后限制自动续期次数，每次续期 +64 轮；关闭则不限次数，由 20 轮连续报错熔断兜底。</div>
+              </div>
+              <div v-if="store.settings.limitRenewals" class="field">
+                <label for="set-max-renewals">Maximum renewals</label>
+                <input id="set-max-renewals" data-testid="set-max-renewals" v-model.number="store.settings.maxRenewals" type="number" min="1" step="1" inputmode="numeric">
+              </div>
+              <div class="field">
+                <label for="set-tool-result-max-chars">Tool result limit (characters)</label>
+                <input id="set-tool-result-max-chars" data-testid="set-tool-result-max-chars" v-model.number="store.settings.toolResultMaxChars" type="number" min="2000" max="400000" step="1" inputmode="numeric">
+                <div class="hint">Tool output longer than this is truncated; the full text is saved to a history file. With a context window set, the effective limit is at most about 20% of that window.</div>
+              </div>
+              <div class="field">
+                <label for="set-context-window">Context window (tokens) <span class="hint-inline">optional</span></label>
+                <input id="set-context-window" v-model.number="store.settings.contextWindow" type="number" min="1" step="1" inputmode="numeric" placeholder="unknown">
+                <div class="hint">Optional: the model's total context size. When set, Locus keeps each request within it, calibrated from the token counts the provider reports. Leave empty if unknown; Locus never guesses it from the model name.</div>
+              </div>
+              <div class="field">
+                <label for="set-dialect">API dialect</label>
+                <select id="set-dialect" v-model="store.settings.dialect">
+                  <option value="auto">auto — detect from endpoint</option>
+                  <option value="openai">openai — OpenAI-compatible</option>
+                  <option value="openai-responses">openai-responses — OpenAI Responses</option>
+                  <option value="anthropic">anthropic — Anthropic-compatible</option>
+                </select>
+                <div class="hint">Set manually when a gateway or corporate proxy cannot be auto-detected.</div>
+              </div>
+              <div class="field">
+                <label for="set-proxy">Relay / proxy <span class="hint-inline">optional</span></label>
+                <input id="set-proxy" v-model="store.settings.proxy" type="text" placeholder="https://your-proxy.workers.dev" spellcheck="false" autocomplete="off">
+                <div class="hint">Routes the model call through your own relay to work around CORS. Empty = direct.</div>
+              </div>
+
+            </div>
+          </details>
         </section>
 
         <section class="settings-section" data-testid="image-section">
@@ -243,6 +266,7 @@
             This Locus core version does not support installing capability packages.
           </div>
           <template v-else>
+            <OfficialCapabilityCatalog />
             <!-- Owner UI review 2026-10-29 item 3: two lines — a full-width
                  path input with its button beside it, then the file entry.
                  The old layout squeezed the input between two buttons and
@@ -542,7 +566,65 @@ import {
 } from '../ui/store.js';
 import { credentialSendLine } from '../ui/credential-format.js';
 import CredentialConnectPanel from './CredentialConnectPanel.vue';
+import OfficialCapabilityCatalog from './OfficialCapabilityCatalog.vue';
+import { MODEL_PRESETS, modelProviderPreset } from '../ui/model-presets.js';
+import { createCredentialIdentity, getProviderAdapter } from '../product/harness-api.js';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+
+const advancedEl = ref(null);
+const customProviderSelected = ref(false);
+const selectedProvider = computed(() => customProviderSelected.value ? 'custom' : modelProviderPreset(store.settings));
+
+function modelIdentityForSettings(settings) {
+  const apiBase = String(settings.apiBase || '').trim() || MODEL_PRESETS.deepseek.apiBase;
+  const model = String(settings.model || '').trim() || MODEL_PRESETS.deepseek.model;
+  const requestedDialect = settings.dialect || 'auto';
+  const adapter = getProviderAdapter({ dialect: requestedDialect, apiBase });
+  const credential = createCredentialIdentity({
+    provider: adapter.providerFamily || adapter.dialect,
+    adapterId: adapter.adapterId || adapter.dialect,
+    dialect: adapter.dialect,
+    apiBase,
+  });
+  return { ...credential, model };
+}
+
+function selectedPresetChangesModelIdentity(current, preset) {
+  try {
+    const currentIdentity = modelIdentityForSettings(current);
+    const presetIdentity = modelIdentityForSettings(preset);
+    return ['provider', 'adapterId', 'dialect', 'endpointIdentity', 'model']
+      .some((key) => currentIdentity[key] !== presetIdentity[key]);
+  } catch {
+    // An invalid custom endpoint cannot be proven equivalent to the preset.
+    return true;
+  }
+}
+
+async function selectProvider(event) {
+  const provider = event.target.value;
+  customProviderSelected.value = provider === 'custom';
+  if (customProviderSelected.value) {
+    advancedEl.value.open = true;
+    await nextTick();
+    advancedEl.value.querySelector('#set-api-base')?.focus();
+    return;
+  }
+  const preset = MODEL_PRESETS[provider];
+  if (modelProviderPreset(store.settings) !== provider) {
+    store.settings.apiKey = '';
+    store.settings.proxy = '';
+  }
+  // A manual output cap belongs to the effective endpoint/protocol/model
+  // identity. Preserve it only when all three still match the selected preset.
+  if (selectedPresetChangesModelIdentity(store.settings, preset)) store.settings.maxTokens = null;
+  store.settings.apiBase = preset.apiBase;
+  store.settings.dialect = preset.dialect;
+  store.settings.model = preset.model;
+  store.settingsResult = null;
+  advancedEl.value.open = false;
+  if (!store.settings.apiKey.trim()) panelEl.value.querySelector('#set-api-key')?.focus();
+}
 
 const storageSummary = computed(() => {
   const s = store.storageStatus;
@@ -1065,7 +1147,13 @@ async function scrollToSection(section) {
   for (let attempt = 0; attempt < 12; attempt++) {
     await nextTick();
     const el = panelEl.value && panelEl.value.querySelector('[data-testid="' + section + '-section"]');
-    if (el) { el.scrollIntoView({ block: 'start' }); return true; }
+    if (el) {
+      el.scrollIntoView({ block: 'start' });
+      if (section === 'model' && !store.settings.apiKey.trim()) {
+        el.querySelector('#set-api-key')?.focus({ preventScroll: true });
+      }
+      return true;
+    }
     await new Promise((r) => setTimeout(r, 60));
   }
   return false;

@@ -21,6 +21,13 @@ const SUITES = [
   'e2e-skill-instances.cjs',
   'e2e-persistence.cjs',
   'e2e-wire.cjs',
+  'e2e-output-budget-wire.cjs',
+  'e2e-settings-model-identity-wire.cjs',
+  // This regression runs on the declared formal Runtime pin. Older pins use
+  // a compatibility assertion; numeric exit assertions activate
+  // automatically when the accepted pin reports them, or fail closed when
+  // P2_REQUIRE_NUMERIC_EXIT_CODES=1 is set for an explicit release check.
+  'e2e-runtime-exit-cards.cjs',
   'e2e-product-joint.cjs',
   'e2e-runtime-host.cjs',
   'e2e-harness-host.cjs',

@@ -82,8 +82,9 @@
             class="send-btn cancel-btn"
             type="button"
             :disabled="store.cancelling"
+            data-testid="stop-generation"
             @click="cancelTask"
-          >{{ store.cancelling ? 'Cancelling…' : 'Cancel' }}</button>
+          >{{ store.cancelling ? 'Stopping…' : 'Stop generating' }}</button>
           <button
             v-else
             class="send-btn"
@@ -614,6 +615,16 @@ function autogrow() {
   el.style.height = Math.min(el.scrollHeight, 180) + 'px';
   syncMirrorScroll();
 }
+
+async function insertStarterPrompt(prompt) {
+  if (!draft.value.trim()) draft.value = prompt;
+  else if (!draft.value.includes(prompt)) draft.value += '\n\n' + prompt;
+  await nextTick();
+  autogrow();
+  if (!store.settingsOpen) ta.value?.focus();
+}
+
+defineExpose({ insertStarterPrompt });
 
 // ---------- the "+" cascading menu ----------
 // Desktop: three levels — 1 Add context, 2 Capabilities, 3 Add capability.

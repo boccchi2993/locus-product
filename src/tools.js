@@ -73,6 +73,7 @@ export async function executeTool(name, input, workspace, opts) {
   let error = null;
   let backend = toolName === 'cloud_bash' ? 'cloud' : 'browser';
   let operation = null;
+  let exitCode;
   let ioIn = utf8ByteLength(input || '');
   let ioOut = 0;
 
@@ -107,8 +108,9 @@ export async function executeTool(name, input, workspace, opts) {
         },
       });
       output = res.output;
-      success = res.ok;
-      if (!res.ok) error = firstLine(res.output);
+      if (Number.isInteger(res.exitCode)) exitCode = res.exitCode;
+      success = res.ok && (exitCode === undefined || exitCode === 0);
+      if (!success) error = firstLine(res.output);
       ioIn = res.io.in;
       ioOut = res.io.out;
       // A shell command may run on a more specific backend than the tool
@@ -151,7 +153,7 @@ export async function executeTool(name, input, workspace, opts) {
   // nothing per tool execution, so there is no double metering).
   emitTelemetry((opts && opts.telemetry) || Telemetry, record);
 
-  return { output, success, backend, operation };
+  return { output, success, backend, operation, ...(exitCode !== undefined && { exitCode }) };
 }
 
 function firstLine(s) {

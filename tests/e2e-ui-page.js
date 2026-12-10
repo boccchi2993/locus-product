@@ -38,6 +38,92 @@
     check('U06 composer present', !!$('.composer .composer-input'));
     check('U07 empty state visible before first task', !!$('.empty-state'));
 
+    // ---------- first-run catalog, consent and model setup ----------
+    await L.actions.whenBooted;
+    const starter = __E2E_STARTER_FIXTURE__;
+    const release = 'https://github.com/boccchi2993/locus-example-capabilities/releases/download/charts%401.0.0/charts-1.0.0.locus';
+    const catalogPath = '/boccchi2993/locus-example-capabilities/main/catalog.json';
+    const fetchOriginal = window.fetch;
+    const capInstalled = () => L.store.capabilities.some((c) => c.id === 'charts');
+    const dialog = '[data-testid="capability-import-dialog"]';
+    let corrupt = true;
+    let failAssetOnce = false;
+    let assetDownloads = 0;
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.origin === 'https://raw.githubusercontent.com' && url.pathname === catalogPath) {
+        return Promise.resolve(Response.json([{
+          id: 'charts', version: '1.0.0', name: 'Charts', summary: 'Fixture chart summary',
+          downloadUrl: release, sha256: starter.sha256,
+        }]));
+      }
+      if (url.origin === location.origin && url.pathname === '/fetch' && url.searchParams.get('url') === release) {
+        assetDownloads++;
+        if (init?.credentials !== 'omit') throw new Error('catalog download sent ambient credentials');
+        if (failAssetOnce) {
+          failAssetOnce = false;
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
+        const bytes = Uint8Array.from(atob(starter.base64), (character) => character.charCodeAt(0));
+        if (corrupt) bytes[0] ^= 1;
+        return Promise.resolve(new Response(bytes));
+      }
+      return fetchOriginal(input, init);
+    };
+    try {
+      check('FR01 empty state offers three starter cards', $$('.starter-card').length === 3);
+      $('[data-testid="sidebar-settings"]').click();
+      check('FR02 settings exposes the official catalog', await waitFor(() => $('[data-testid="official-catalog"]')));
+      const rememberKey = $('[data-testid="settings-remember-api-key"]');
+      const testConnection = $('[data-testid="settings-test-connection"]');
+      const advancedSettings = $('[data-testid="settings-advanced"]');
+      const testConnectionRect = testConnection?.getBoundingClientRect();
+      check('P2 settings first screen shows Remember API key and Test connection',
+        !!rememberKey && !!testConnection && !advancedSettings.open
+        && !advancedSettings.contains(rememberKey) && !advancedSettings.contains(testConnection)
+        && rememberKey.getBoundingClientRect().bottom <= window.innerHeight
+        && testConnectionRect.bottom <= window.innerHeight);
+      $('[data-testid="official-catalog"] > summary').click();
+      const catalogRow = '[data-testid="official-capability-charts"]';
+      check('FR03 catalog shows release summary', await waitFor(() => $(catalogRow)?.textContent.includes('Fixture chart summary')));
+      $(catalogRow + ' button').click();
+      check('FR04 checksum mismatch is refused before inspection', await waitFor(() => $(catalogRow + ' [role="alert"]')?.textContent.includes('SHA-256'))
+        && $(catalogRow + ' button')?.textContent.trim() === 'Install'
+        && $(catalogRow + ' [role="alert"]')?.textContent.includes('fresh bytes')
+        && !$(dialog) && !capInstalled());
+      corrupt = false;
+      $(catalogRow + ' button').click();
+      check('FR05 catalog install opens existing review before committing', await waitFor(() => $(dialog)) && !capInstalled());
+      $('[data-testid="capability-import-cancel"]').click();
+      check('FR06 cancel leaves capability uninstalled', await waitFor(() => !$(dialog)) && !capInstalled());
+      failAssetOnce = true;
+      $(catalogRow + ' button').click();
+      const installError = catalogRow + ' [role="alert"]';
+      check('P2 interrupted official download explains the network failure and offers Retry',
+        await waitFor(() => $(installError)?.textContent.includes('interrupted'))
+        && $(catalogRow + ' button')?.textContent.trim() === 'Retry',
+        $(installError)?.textContent);
+      $(catalogRow + ' button').click();
+      check('P2 retry downloads the official capability and opens the existing review',
+        await waitFor(() => $(dialog)) && !capInstalled() && assetDownloads === 4);
+      $('[data-testid="capability-import-cancel"]').click();
+      await waitFor(() => !$(dialog));
+      $('[data-testid="settings-close"]').click();
+      await waitFor(() => !L.store.settingsOpen);
+
+      $('[data-testid="starter-charts"]').click();
+      check('FR07 missing starter capability opens the existing review', await waitFor(() => $(dialog)) && !capInstalled());
+      $('[data-testid="capability-import-confirm"]').click();
+      check('FR08 confirming opens model setup with an editable example draft',
+        await waitFor(() => !$(dialog) && document.activeElement?.id === 'set-api-key'
+          && $('.composer-input').value.startsWith('@charts'))
+        && capInstalled() && !L.store.busy && !$('.item-user'));
+      $('[data-testid="settings-close"]').click();
+      await waitFor(() => !L.store.settingsOpen);
+    } finally {
+      window.fetch = fetchOriginal;
+    }
+
     // ---------- workspace status wording (unmounted) ----------
     const railTextUnmounted = $('.context-rail').textContent;
     check('U48 unmounted rail: No external folder mounted',
@@ -147,6 +233,49 @@
     check('U21p native flow completed without a manual continue',
       convN.status === 'completed');
 
+    // ---------- bash nonzero exit is visible as an error with its code ----------
+    window.__e2eToolExecutor = async () => ({
+      output: 'fixture command failed', success: false, exitCode: 2,
+      backend: 'browser', operation: 'shell',
+    });
+    window.__e2eReplies.push(
+      { content: '```json\n{"tool":"bash","input":"exit 2"}\n```' },
+      { content: 'reported the command failure' }
+    );
+    await settle(L.actions.submit('run a failing shell command'), 'failed bash submit');
+    const failedConv = L.store.conversations.find((c) => c.id === L.store.liveConversationId);
+    const failedTool = failedConv.items.slice().reverse().find((item) => item.kind === 'tool');
+    const failedToolEl = $$('.item-tool').at(-1);
+    check('P2 bash nonzero exit shows its code and no green success mark',
+      failedTool?.state === 'failed' && failedTool.result?.exitCode === 2
+      && failedToolEl?.textContent.includes('exit 2')
+      && !failedToolEl?.querySelector('.result-mark.ok')
+      && !!failedToolEl?.querySelector('.result-mark.fail'));
+
+    // ---------- paused task displays a one-click resume action ----------
+    const pausedConversation = failedConv;
+    async function checkPauseAndResume(reason, label) {
+      pausedConversation.pausedTask = { reason };
+      pausedConversation.runState = 'paused';
+      pausedConversation.status = reason;
+      await sleep(60);
+      const banner = $('[data-testid="timeline-paused-task"]');
+      const continueButton = $('[data-testid="timeline-resume"]');
+      check('P2 ' + label + ' pause reason and Continue button are visible',
+        !!banner && banner.textContent.includes(label)
+        && !!continueButton && /Continue/.test(continueButton.textContent));
+      window.__e2eReplies.push({ content: 'resumed after ' + reason });
+      continueButton.click();
+      await waitFor(() => L.store.busy, 3000);
+      await waitFor(() => !L.store.busy && pausedConversation.status === 'completed', 8000);
+      check('P2 Continue resumes the paused task without composer input',
+        pausedConversation.runState === 'idle' && pausedConversation.pausedTask === null
+        && pausedConversation.items.some((item) => item.kind === 'assistant' && item.content === 'resumed after ' + reason));
+    }
+    await checkPauseAndResume('budget_exhausted', 'tool call limit');
+    await checkPauseAndResume('consecutive_errors_paused', '20 consecutive tool errors');
+    window.__e2eToolExecutor = null;
+
     // ---------- cancel via REAL UI button ----------
     window.__e2eReplies.push((body, opts) => new Promise((resolve, reject) => {
       opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
@@ -155,7 +284,7 @@
     await waitFor(() => L.store.busy, 3000);
     await waitFor(() => !!L.session.task, 5000);
     const cancelBtn = $('.cancel-btn');
-    check('U22 cancel button while busy', !!cancelBtn && /Cancel/.test(cancelBtn.textContent));
+    check('U22 Stop generating button while busy', !!cancelBtn && /Stop generating/.test(cancelBtn.textContent));
     cancelBtn.click();
     await settle(p1, 'button cancel');
     await sleep(80);
@@ -324,6 +453,73 @@
     check('U35 settings panel fields', !!$('#set-api-key') && !!$('#set-dialect') && !!$('#set-proxy'));
     check('U47 fresh settings model is deepseek-flash', $('#set-model').value === 'deepseek-flash',
       $('#set-model').value);
+    const preset = $('#set-provider');
+    const advanced = $('[data-testid="settings-advanced"]');
+    check('FR09 model tuning is collapsed by default', !advanced.open
+      && ['set-dialect', 'set-proxy', 'set-context-window', 'set-max-tool-calls', 'set-tool-result-max-chars']
+        .every((id) => advanced.contains(document.getElementById(id))));
+    const originalSettings = { ...L.store.settings };
+    L.store.settings.apiKey = 'fixture-old-provider-key';
+    L.store.settings.maxTokens = 32768;
+    preset.value = 'openai';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('FR10 preset selects its endpoint, model and dialect without reusing the previous key',
+      L.store.settings.apiBase === 'https://api.openai.com/v1' && L.store.settings.model === 'gpt-4.1-mini'
+      && L.store.settings.dialect === 'openai' && L.store.settings.apiKey === '');
+    check('P2 OpenAI preset keeps maxTokens unset instead of forcing a model cap', L.store.settings.maxTokens == null);
+    L.store.settings.model = 'gpt-custom-model';
+    L.store.settings.maxTokens = 32768;
+    preset.value = 'openai';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 custom model to same-provider preset clears the stale model-specific cap',
+      L.store.settings.model === 'gpt-4.1-mini' && L.store.settings.maxTokens == null);
+    L.store.settings.maxTokens = 777;
+    preset.value = 'openai';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 selecting the unchanged preset model preserves an explicit user cap',
+      L.store.settings.maxTokens === 777);
+    L.store.settings.model = 'gpt-4.1-mini ';
+    L.store.settings.maxTokens = 555;
+    preset.value = 'openai';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 formatting whitespace around the unchanged model does not discard its manual cap',
+      L.store.settings.model === 'gpt-4.1-mini' && L.store.settings.maxTokens === 555);
+    L.store.settings.maxTokens = 32768;
+    preset.value = 'anthropic';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 Anthropic preset keeps maxTokens unset for the protocol safe default',
+      L.store.settings.model === 'claude-haiku-4-5-20251001' && L.store.settings.maxTokens == null);
+    preset.value = 'custom';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('FR11 custom opens its endpoint field', await waitFor(() => advanced.open
+      && document.activeElement?.id === 'set-api-base'));
+    const dialectSelect = $('#set-dialect');
+    check('P2 openai-responses dialect can be selected',
+      !!dialectSelect?.querySelector('option[value="openai-responses"]'));
+    dialectSelect.value = 'openai-responses';
+    dialectSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 dialect selection reaches the settings state', L.store.settings.dialect === 'openai-responses');
+    const maxTokensInput = $('#set-max-tokens');
+    check('P2 max output token limit is optional and blank by default',
+      !!maxTokensInput && !maxTokensInput.required && maxTokensInput.value === ''
+      && maxTokensInput.placeholder === 'Model default'
+      && maxTokensInput.closest('.field')?.textContent.includes('Anthropic 协议留空自动使用安全默认值'));
+    const renewalToggle = $('[data-testid="set-limit-renewals"]');
+    check('P2 renewal cap is off by default and hides its number field',
+      !!renewalToggle && !renewalToggle.checked && !$('[data-testid="set-max-renewals"]'));
+    renewalToggle.click();
+    await sleep(30);
+    const renewalCount = $('[data-testid="set-max-renewals"]');
+    check('P2 enabling the renewal cap reveals the default of two',
+      L.store.settings.limitRenewals === true && renewalCount?.value === '2');
+    renewalCount.value = '4';
+    renewalCount.dispatchEvent(new Event('input', { bubbles: true }));
+    check('P2 renewal cap accepts a positive integer', L.store.settings.maxRenewals === 4);
+    renewalToggle.click();
+    await sleep(30);
+    check('P2 disabling the renewal cap hides its number field',
+      L.store.settings.limitRenewals === false && !$('[data-testid="set-max-renewals"]'));
+    Object.assign(L.store.settings, originalSettings);
     $('.modal-head .icon-btn').click();
     await sleep(60);
 
@@ -391,6 +587,32 @@
       && convB.items.some((i) => i.kind === 'reasoning' && i.content === 'B reasoning'));
     check('U46 A received none of B events', convA.items.length === aItemCount
       && !convA.items.some((i) => i.content === 'B final answer'));
+
+    // ---------- delete a single task through the sidebar ----------
+    const actionFor = (title) => $$('.recent-row').find((row) => row.querySelector('.recent-title').textContent === title)
+      ?.querySelector('.recent-delete');
+    const persistence = L.persistence();
+    actionFor(convA.title).click();
+    await waitFor(() => $('[data-testid="recent-delete-confirm"]'));
+    check('FR12 arming delete retains the durable conversation', !!(await persistence.get('conversations', convA.id)));
+    $('.recent-confirm button').click();
+    check('FR13 cancel dismisses the delete confirmation without removing the task',
+      await waitFor(() => !$('.recent-confirm')) && !!actionFor(convA.title));
+    actionFor(convA.title).click();
+    await waitFor(() => $('[data-testid="recent-delete-confirm"]'));
+    $('[data-testid="recent-delete-confirm"]').click();
+    check('FR14 confirmed deletion removes only the selected conversation',
+      await waitFor(() => !actionFor(convA.title)) && L.store.activeConversationId !== convA.id
+      && !(await persistence.get('conversations', convA.id))
+      && !(await persistence.loadProviderSession(convA.id))
+      && (await persistence.loadNormalizedMessages(convA.id)).length === 0
+      && !!(await persistence.get('conversations', convB.id)));
+    actionFor(convB.title).click();
+    await waitFor(() => $('[data-testid="recent-delete-confirm"]'));
+    $('[data-testid="recent-delete-confirm"]').click();
+    check('FR15 deleting the live task resets model history',
+      await waitFor(() => !actionFor(convB.title)) && L.session.history.length === 0
+      && !(await persistence.get('conversations', convB.id)));
 
     // ---------- hygiene ----------
     check('U39 no console errors / unhandled rejections',

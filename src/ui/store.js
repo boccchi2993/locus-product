@@ -33,6 +33,8 @@
 // ============================================================
 
 import { reactive, computed } from 'vue';
+import { loadOfficialCapabilityCatalog, downloadOfficialCapability } from '../official-capabilities.js';
+import { CONTINUE_PAUSED_TASK, TOOL_RENEWAL_DEFAULTS, toolRenewalSettings } from './task-budget.js';
 // M3c: the RUNTIME core — only through the public transfer layer (A).
 // The worker-asset namespace is aliased: the store's e2e seam accessor
 // `runtimeWorkerAssets()` (below) keeps its established name.
@@ -83,6 +85,7 @@ import { parseMentions } from './mentions.js';
 // M3c: the presentation projector — the store imports it explicitly
 // (the classic global read is gone with the classic script tag).
 import { LocusProjector } from './projector.js';
+import { createStreamController } from './stream-controller.js';
 // M2c (repository split): the PUBLIC capability declarations + the Product
 // compatibility check. The Product owns the decision (contract §5); the
 // cores only declare.
@@ -1010,7 +1013,33 @@ function inspectReportBody(source, label, result, errorMessage) {
 //                                                    — committed; D12's
 //        connect-credentials step opens when connectStep is true (the key
 //        values live ONLY in the panel's local refs, never here)
+let capabilityImportInspecting = false;
+
+export async function beginOfficialCapabilityImport(id) {
+  if (store.officialCapabilityImportId || store.capabilityImport || capabilityImportInspecting) {
+    throw new Error('Finish the current import and try again.');
+  }
+  store.officialCapabilityImportId = id;
+  try {
+    await persistenceBootPromise;
+    assertCapabilitiesIdle();
+    assertCapabilityPackagesSupported();
+    const entry = (await loadOfficialCapabilityCatalog()).find((item) => item.id === id);
+    if (!entry) throw new Error('This capability is missing from the official catalog.');
+    const bytes = await downloadOfficialCapability(entry);
+    if (store.capabilityImport || capabilityImportInspecting) {
+      throw new Error('Finish the current import and try again.');
+    }
+    assertCapabilitiesIdle();
+    await beginCapabilityImportFromBytes(bytes, entry.id + '-' + entry.version + '.locus');
+  } finally {
+    store.officialCapabilityImportId = null;
+  }
+}
+
 export async function beginCapabilityImportFromBytes(bytes, label) {
+  if (capabilityImportInspecting) return;
+  capabilityImportInspecting = true;
   try {
     const result = await inspectCapabilityPackage(bytes);
     if (result.ok) {
@@ -1031,11 +1060,15 @@ export async function beginCapabilityImportFromBytes(bytes, label) {
       diagnostics: [{ code: 'capability_import_failed', path: '', message: e.message }],
     };
     await recordImportReport(inspectReportBody('file', label, null, e.message));
+  } finally {
+    capabilityImportInspecting = false;
   }
 }
 
 export async function beginCapabilityImportFromPath(vfsPath) {
+  if (capabilityImportInspecting) return;
   const p = String(vfsPath || '');
+  capabilityImportInspecting = true;
   try {
     const result = await inspectCapabilityPackageFromPath(p);
     if (result.ok) {
@@ -1052,6 +1085,8 @@ export async function beginCapabilityImportFromPath(vfsPath) {
       diagnostics: [{ code: 'capability_import_failed', path: '', message: e.message }],
     };
     await recordImportReport(inspectReportBody('path', p, null, e.message));
+  } finally {
+    capabilityImportInspecting = false;
   }
 }
 
@@ -1398,25 +1433,33 @@ const DEFAULTS = {
   model: 'deepseek-flash',
   proxy: '',
   dialect: 'auto',
-  maxTokens: 32768,
+  maxTokens: null,
   contextWindow: null,
   // Task-limit settings (harness AgentSession deps.maxToolCalls /
   // deps.toolResultMaxChars, PR #15): per-task tool-call budget and the
-  // per-result truncation cap, both USER configuration parsed with the
-  // same invalid→default rule as maxTokens.
+  // per-result truncation cap, both USER configuration with fixed
+  // invalid/out-of-range fallbacks.
   maxToolCalls: 128,
   toolResultMaxChars: 40000,
+  ...TOOL_RENEWAL_DEFAULTS,
   // D12: remembering on this device is the default; the checkbox starts
   // checked and only an explicit user choice turns it off (persisted as
   // the `rememberApiKey` setting, '0').
   remember: true,
 };
 
-// Settings store everything as strings; maxTokens must be a positive
-// integer (DECISIONS.md D5: user configuration, never inferred).
+// Anthropic Messages applies this native cap when maxTokens is omitted.
+// Product passes the effective value to Harness so context-window budgeting
+// reserves the same output space the adapter will request. The persisted UI
+// setting remains null, and OpenAI adapters continue to omit their cap.
+const ANTHROPIC_NATIVE_OUTPUT_TOKENS = 16384;
+
+// An empty maxTokens setting leaves the provider's native output limit in
+// control. A supplied value must be a positive safe integer.
 function parseMaxTokens(v) {
-  const n = typeof v === 'number' ? v : Number.parseInt(String(v || ''), 10);
-  return Number.isInteger(n) && n > 0 ? n : DEFAULTS.maxTokens;
+  if (v == null || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isSafeInteger(n) && n > 0 ? n : DEFAULTS.maxTokens;
 }
 
 // Optional model context window in tokens (DECISIONS.md D5: user
@@ -1464,6 +1507,7 @@ function loadSettings() {
   s.contextWindow = parseContextWindow(s.contextWindow);
   s.maxToolCalls = parseMaxToolCalls(s.maxToolCalls);
   s.toolResultMaxChars = parseToolResultMaxChars(s.toolResultMaxChars);
+  Object.assign(s, toolRenewalSettings(cfg));
   s.remember = true;
   return s;
 }
@@ -1496,7 +1540,8 @@ export const store = reactive({
   liveConversationId: null, // conversation bound to the current AgentSession session
 
   busy: false,
-  cancelling: false,
+  stream: { conversationId: null, phase: 'idle', text: '', reasoning: '' },
+  get cancelling() { return this.stream.phase === 'aborting'; },
 
   // Projection of the ApprovalController's canonical pending state (set
   // via its onChange hook). Null = nothing awaiting a human decision.
@@ -1549,6 +1594,7 @@ export const store = reactive({
   // 'mismatch' notices offer 继续/本次跳过; dismissed ones are dropped
   // without touching storage.
   capabilityPackageNotices: [],
+  officialCapabilityImportId: null,
   // C3 phase-2 §5.4: capability id whose mismatch was ACCEPTED — its
   // servers all went needs-connection (records kept as "the last
   // connection") and the settings card explains the re-confirmation.
@@ -1648,6 +1694,8 @@ function productModelTransportOpts() {
   };
 }
 
+const streamController = createStreamController({ onChange: (state) => { store.stream = state; } });
+
 function productModelClient(body, opts) {
   return createModelClient({ config: productModelConfig(), ...productModelTransportOpts() })
     .call(Object.assign({ model: productModel.model }, body), opts);
@@ -1655,11 +1703,8 @@ function productModelClient(body, opts) {
 
 function wiredModelClient(body, opts) {
   const h = hooks();
-  const invoke = () => (h && typeof h.modelClient === 'function')
-    ? h.modelClient(body, opts)
-    : createModelClient({ config: productModelConfig(), ...productModelTransportOpts() })
-      .call(Object.assign({ model: productModel.model }, body), opts);
-  return invoke().catch(async (e) => {
+  const call = h && typeof h.modelClient === 'function' ? h.modelClient.bind(h) : productModelClient;
+  return streamController.call(call, body, opts).catch(async (e) => {
     // Authoritative provider rejection of IMAGE input (docs/IMAGE-INPUT.md):
     // ONLY an explicit model-level capability rejection (classifier kind
     // 'model_unsupported' — e.g. "this model does not support image input")
@@ -1762,6 +1807,7 @@ let boundTaskId = null;
 // so the terminal projection itself still resolves — and after that a
 // late tail of a released task is dropped, never projected.
 const taskEventTargets = new Map();
+const textOnlySubmissions = new Set();
 
 let persistenceContext = null;
 let persistenceBootPromise = null;
@@ -1912,22 +1958,19 @@ function handleRuntimeEvent(event) {
   }
   const conv = store.conversations.find((c) => c.id === targetId);
   if (conv) {
-    LocusProjector.projectEvent(conv, event);
-    conv.presentationSequence = (conv.presentationSequence || 0) + 1;
+    streamController.project(conv, event, (entry) => {
+      LocusProjector.projectEvent(conv, entry);
+      conv.presentationSequence = (conv.presentationSequence || 0) + 1;
+      PersistenceServiceInstance?.appendPresentationEvent(conv.id, conv.presentationSequence, entry)
+        .catch((e) => reportPersistenceIssue(e, 'Presentation event could not be saved'));
+    });
     if (event.type === 'task_start') {
-      conv.runState = 'running';
       snapshotTaskDownloadWrites(targetId);
     }
     if (event.type === 'task_end') {
       collectTaskOutputFiles(conv, targetId);
-      conv.runState = event.reason === 'persistence_error' || event.reason === 'interrupted' ? 'interrupted' : 'idle';
-      if (event.reason === 'persistence_error') conv.persistenceState = 'degraded';
     }
     persistConversation(conv);
-    if (PersistenceServiceInstance) {
-      PersistenceServiceInstance.appendPresentationEvent(conv.id, conv.presentationSequence, event)
-        .catch((e) => reportPersistenceIssue(e, 'Presentation event could not be saved'));
-    }
   }
   if (event.type === 'tool_result') store.telemetryVersion++;
   // The harness task runner observes the pipeline LAST: it records
@@ -1959,6 +2002,7 @@ export const session = (() => {
     // applySettings() keeps the live session in sync on later changes.
     maxToolCalls: store.settings.maxToolCalls,
     toolResultMaxChars: store.settings.toolResultMaxChars,
+    ...toolRenewalSettings(store.settings),
   // M2b: the session consumes the PRODUCT ToolPort (definitions snapshot
   // + execution); the description port adapts the runtime's public
   // describeCommands(); the Locus behavior notes come from product-prompt.
@@ -2003,7 +2047,7 @@ const taskRunner = createTaskRunner({
     }
     taskEventTargets.delete(task.id);
     store.busy = false;
-    store.cancelling = false;
+    streamController.settle();
     // C3 §8.5/§6.7: any still-pending elicitation form settles cancelled
     // with the task (idempotent second insurance beside the task's own
     // signal), and THIS task's MCP port is dropped — the real runtime
@@ -2258,9 +2302,11 @@ function currentModelKey() {
 export function applySettings() {
   const nextApiBase = store.settings.apiBase.trim() || DEFAULTS.apiBase;
   const nextDialect = store.settings.dialect || 'auto';
+  let nextAdapter = null;
   let nextIdentity = null;
   try {
     const adapter = getProviderAdapter({ dialect: nextDialect, apiBase: nextApiBase });
+    nextAdapter = adapter;
     nextIdentity = createCredentialIdentity({
       provider: adapter.providerFamily || adapter.dialect,
       adapterId: adapter.adapterId || adapter.dialect,
@@ -2294,7 +2340,8 @@ export function applySettings() {
   const nextMaxTokens = parseMaxTokens(store.settings.maxTokens);
   store.settings.maxTokens = nextMaxTokens;
   if (session && typeof session.setMaxTokens === 'function') {
-    session.setMaxTokens(nextMaxTokens);
+    session.setMaxTokens(nextMaxTokens ?? (nextAdapter?.dialect === 'anthropic'
+      ? ANTHROPIC_NATIVE_OUTPUT_TOKENS : null));
   }
   const nextContextWindow = parseContextWindow(store.settings.contextWindow);
   store.settings.contextWindow = nextContextWindow;
@@ -2314,6 +2361,9 @@ export function applySettings() {
   if (session && typeof session.setToolResultMaxChars === 'function') {
     session.setToolResultMaxChars(nextToolResultMaxChars);
   }
+  const renewals = toolRenewalSettings(store.settings);
+  Object.assign(store.settings, renewals);
+  session?.setToolBudgetRenewals?.(renewals);
   const nextModelKey = currentModelKey();
   if (nextModelKey !== previousModelKey && session && typeof session.resetTokenCalibration === 'function') {
     session.resetTokenCalibration();
@@ -2386,7 +2436,9 @@ export function newTask() {
   // the session_changed outcome: an in-run task is aborted through the
   // session's controller, and a still-preparing task is recognized by the
   // runner's epoch guard after its next liveness check.
-  if (store.busy) session.cancel();
+  const task = taskRunner.activeTask();
+  if (task?.phase() === 'preparing') task.cancel('session_changed');
+  else if (store.busy) session.cancel();
   session.reset();
   // Session boundary: a pending approval dies with the old task (running
   // approvals normally die via the task's own AbortSignal; this also
@@ -2409,7 +2461,8 @@ export function openConversation(id) {
 // persisted, so persisted history references durable bytes, never the
 // ephemeral File. Files stay in /mnt/upload regardless — a rejected or
 // unsent image never deletes the user's upload.
-async function buildImageUserContent(input, taskCompat) {
+async function buildImageUserContent(input, taskCompat, textOnly) {
+  if (textOnly) return { parts: null, blocked: false };
   const images = store.attachments.filter((a) => a && String(a.type || '').toLowerCase().startsWith('image/'));
   if (!images.length) return { parts: null, blocked: false };
   // M2c review (F1): the explicit product rule for a missing OPTIONAL
@@ -2541,12 +2594,15 @@ function taskImageInputDenial(conversationId) {
 // effect; the runner additionally guards when this resolves. Returns a
 // PrepareOutcome (see src/harness/task-runner.js).
 async function prepareTask(task) {
-  // Task event identity (lifecycle fix): bind THIS task's id to the
-  // conversation its events belong to, captured at execution start. The
-  // binding is refined when the run conversation is pinned below; the
-  // runner's pre-run terminals emitted before that still route here.
-  taskEventTargets.set(task.id, store.liveConversationId);
+  const selectedId = activeConversation.value?.id || store.liveConversationId;
+  const bootPending = persistenceBootPromise && !persistenceBootComplete;
+  const textOnly = textOnlySubmissions.has(task.id);
+  taskEventTargets.set(task.id, selectedId);
   const input = task.input;
+  let pinnedGeneration = session.generation;
+  let preRunStart;
+  const stopReady = () => ({ status: 'ready', run: async () => {}, epoch: pinnedGeneration, preRunStart });
+  const preRunStopped = () => task.signal.aborted || session.generation !== pinnedGeneration;
 
   // (0) M2c — the Product compatibility gate (contract §5). Runs BEFORE
   // any task side effect: no required persistence, no image attachment
@@ -2565,21 +2621,8 @@ async function prepareTask(task) {
   let taskCompat = null; // null only for a task already dead at the gate
   // The EXISTING runner rejection mechanism: { status: 'blocked' } →
   // error { code, message } + one task_end, the slot released by
-  // complete(). No second task_end or release path is created. The
-  // structured CompatibilityError rides along for programmatic
-  // consumers; its fields are rendered into the message for the UI.
-  const blockTask = (code, message, error) => {
-    // Event routing: this exit happens BEFORE prepareTask's rebind step,
-    // so bind the task to the conversation the rebind WOULD have chosen
-    // (the archived conversation the user opened) — the rejection must
-    // project where the user is looking, never into a leftover live
-    // conversation.
-    const routeTarget = (store.activeConversationId && store.activeConversationId !== store.liveConversationId)
-      ? store.activeConversationId
-      : store.liveConversationId;
-    if (routeTarget != null) taskEventTargets.set(task.id, routeTarget);
-    return { status: 'blocked', code, message, error };
-  };
+  // complete(). No second task_end or release path is created.
+  const blockTask = (code, message, error) => ({ status: 'blocked', code, message, error });
   if (!task.signal.aborted) {
     await whenRuntimeSession();
     if (!task.signal.aborted) {
@@ -2615,34 +2658,44 @@ async function prepareTask(task) {
   // (1) The page can become interactive before IndexedDB/OPFS restoration
   // has finished. Hold the task while boot settles so it cannot race
   // boot's conversation/session restoration.
-  if (persistenceBootPromise && !persistenceBootComplete) {
+  if (bootPending) {
     store.busy = true;
-    store.cancelling = false;
     try { await persistenceBootPromise; } catch (e) {}
+    if (!task.signal.aborted) {
+      pinnedGeneration = session.generation;
+      task.adoptEpoch(pinnedGeneration);
+    }
   }
+  if (preRunStopped()) return stopReady();
 
   // (2) An idle user may open an archived conversation and continue it.
   // Submission rebinds the session to the selected conversation.
-  if (store.activeConversationId && store.activeConversationId !== store.liveConversationId) {
-    const selected = store.conversations.find((c) => c.id === store.activeConversationId);
-    if (selected) {
-      store.liveConversationId = selected.id;
-      const providerSessions = providerSessionsAdapter();
-      if (providerSessions) {
-        try {
-          await providerSessions.restoreInto(session, selected);
-        } catch (e) {
-          selected.persistenceState = 'degraded';
-          selected.runState = 'interrupted';
-          selected.status = 'interrupted';
-          reportPersistenceIssue(e, 'Conversation replay could not be restored');
-          return { status: 'silent' };
-        }
-      }
-      if (session.replayBlocked) {
-        store.storageNotice = 'This conversation has an invalid durable checkpoint and was not sent to the provider. Start a new task to continue safely.';
+  const selected = store.conversations.find((c) => c.id === selectedId);
+  if (selected && selected.id !== store.liveConversationId) {
+    const providerSessions = providerSessionsAdapter();
+    if (providerSessions) {
+      try {
+        // Commit replay only if the task still owns the preparation slot.
+        const replay = { history: [], replayBlocked: false, reset() {} };
+        await providerSessions.restoreInto(replay, selected);
+        if (preRunStopped()) return stopReady();
+        session.reset();
+        Object.assign(session, { history: replay.history, replayBlocked: replay.replayBlocked });
+        pinnedGeneration = session.generation;
+        task.adoptEpoch(pinnedGeneration);
+      } catch (e) {
+        if (preRunStopped()) return stopReady();
+        selected.persistenceState = 'degraded';
+        selected.runState = 'interrupted';
+        selected.status = 'interrupted';
+        reportPersistenceIssue(e, 'Conversation replay could not be restored');
         return { status: 'silent' };
       }
+    }
+    store.liveConversationId = selected.id;
+    if (session.replayBlocked) {
+      store.storageNotice = 'This conversation has an invalid durable checkpoint and was not sent to the provider. Start a new task to continue safely.';
+      return { status: 'silent' };
     }
   }
   const selectedConversation = store.conversations.find((c) => c.id === store.liveConversationId);
@@ -2653,23 +2706,18 @@ async function prepareTask(task) {
       : 'This conversation has degraded persistence and was not retried. Start a new task to continue safely.';
     return { status: 'silent' };
   }
-  // Submitting always targets the live session. If the user is viewing an
-  // archived conversation, snap back to the live one first — presentation
-  // history is never replayed into provider history.
-  store.activeConversationId = store.liveConversationId;
-
   // (3) Image attachments (docs/IMAGE-INPUT.md): durable snapshot +
   // semantic parts BEFORE any task state moves. Budget overflow blocks the
   // task with an explicit error; individual rejected images degrade to a
   // warning and the text still goes out. M2c review (F1): the step
   // consumes THIS task's frozen compatibility decision.
-  const imageBuild = await buildImageUserContent(input, taskCompat);
+  const imageBuild = await buildImageUserContent(input, taskCompat, textOnly);
+  if (preRunStopped()) return stopReady();
   if (imageBuild.blocked) return { status: 'silent' };
   const userContent = imageBuild.parts;
 
   store.plusMenuOpen = false;
   store.busy = true;
-  store.cancelling = false;
   // Bind this task's events to the conversation that is live NOW, before
   // run() starts. If newTask()/mountFolder() later moves liveConversationId
   // while this task is still settling, its tail events still land here.
@@ -2681,17 +2729,7 @@ async function prepareTask(task) {
   // Pre-run terminal paths backfill a task_start only when the bound
   // conversation would otherwise never see the submitted intent (same
   // predicate the old projectPreRunIntent used).
-  const preRunStart = () => boundConversation && !boundConversation.items.length && boundConversation.status === 'idle';
-  // Session-generation pin: rebinding to an archived conversation (above)
-  // already advanced the generation legitimately; from HERE any further
-  // change is a session boundary for this task.
-  let pinnedGeneration = session.generation;
-  // Liveness sentinel handed back to the runner: a ready result whose run
-  // body does nothing. The runner's guards (signal first, then epoch) turn
-  // it into the honest cancelled / session_changed terminal — this task
-  // must not reach AgentSession.run().
-  const stopReady = () => ({ status: 'ready', run: async () => {}, epoch: pinnedGeneration, preRunStart });
-  const preRunStopped = () => task.signal.aborted || session.generation !== pinnedGeneration;
+  preRunStart = () => boundConversation && !boundConversation.items.length && boundConversation.status === 'idle';
 
   let contextBound = false;
   try {
@@ -2897,7 +2935,7 @@ function taskFailedProductPart(conv, e) {
   persistConversation(conv);
 }
 
-export async function submit(text) {
+export async function submit(text, { includeAttachments = true } = {}) {
   const input = String(text || '').trim();
   if (!input) return;
   // While an approval is pending the composer must not start a new task —
@@ -2905,9 +2943,16 @@ export async function submit(text) {
   if (store.pendingApproval) return;
   // Admission (one active task, storage-mutation gate, boot wait) is the
   // harness runner's; a refused submit is silent exactly as before.
-  const handle = taskRunner.submit(input);
-  if (!handle) return;
-  await handle.ended;
+  if (includeAttachments) return taskRunner.submit(input)?.ended;
+  const id = durableId('task');
+  textOnlySubmissions.add(id);
+  try { return taskRunner.submit(input, { id })?.ended; } finally { textOnlySubmissions.delete(id); }
+}
+
+export function resumePausedTask(conversationId = store.activeConversationId) {
+  const conversation = activeConversation.value;
+  if (!conversation || conversation.id !== conversationId || conversation.runState !== 'paused') return;
+  return submit(CONTINUE_PAUSED_TASK, { includeAttachments: false });
 }
 
 // @-mentions (owner task 2026-10-29): the composer's send path. Mentions
@@ -2970,20 +3015,7 @@ export async function submitWithMentions(text) {
 }
 
 export function cancelTask() {
-  // Pre-run AND in-run cancellation share the task-lifetime controller
-  // owned by the harness runner (previously the pre-run window used a
-  // separate pendingCancel flag). The session-level cancel is kept for
-  // the run phase: with the real AgentSession it aborts the very same
-  // task controller (handed over via run({ controller })); sessions that
-  // create their own controller (standalone harnesses, test fakes) are
-  // still cancelled through it.
-  const task = taskRunner.activeTask();
-  if (!task) return;
-  if (!task.signal.aborted) {
-    task.cancel('user');
-    if (session.task) session.cancel();
-    store.cancelling = true;
-  }
+  streamController.cancel(taskRunner.activeTask(), session);
 }
 
 // ---------- workspace ----------
@@ -3515,6 +3547,29 @@ export async function keepDataOnThisDevice() {
   return granted;
 }
 
+export async function deleteConversation(id) {
+  if (taskRunner.activeTask()) throw new Error('Wait for the current task to finish before deleting a conversation.');
+  return withStorageMutation(async () => {
+    await persistenceBootPromise;
+    if (!store.conversations.some((conversation) => conversation.id === id)) return;
+    await mcpConnections?.clearPendingCard(id);
+    await PersistenceServiceInstance?.deleteConversation(id);
+    store.conversations = store.conversations.filter((conversation) => conversation.id !== id);
+    if (store.connectionCard?.conversationId === id) store.connectionCard = null;
+    if (store.liveConversationId === id) {
+      session.reset();
+      approvals.cancelAll('session_boundary');
+      clearAttachments();
+      store.liveConversationId = null;
+    }
+    if (store.activeConversationId === id) {
+      store.activeConversationId = store.conversations[0]?.id || null;
+      if (!store.activeConversationId) startConversation();
+      else await hydrateConnectionCard(store.activeConversationId);
+    }
+  });
+}
+
 export async function clearConversations() {
   return withStorageMutation(async () => {
     if (PersistenceServiceInstance) await PersistenceServiceInstance.clearConversations();
@@ -3615,7 +3670,7 @@ async function bootPersistence() {
   await PersistenceServiceInstance.ready;
   try {
     const settings = await PersistenceServiceInstance.loadSettings();
-    for (const key of ['apiBase', 'model', 'proxy', 'dialect', 'maxTokens', 'contextWindow', 'maxToolCalls', 'toolResultMaxChars', 'rememberApiKey']) {
+    for (const key of ['apiBase', 'model', 'proxy', 'dialect', 'maxTokens', 'contextWindow', 'maxToolCalls', 'toolResultMaxChars', 'limitRenewals', 'maxRenewals', 'rememberApiKey']) {
       if (settings[key]) store.settings[key] = settings[key];
     }
     store.settings.maxTokens = parseMaxTokens(store.settings.maxTokens);

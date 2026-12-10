@@ -346,10 +346,9 @@ function installPersistence(persist) {
       && JSON.stringify(wire.calls[1].body.messages).includes('m2c-joint')
       && JSON.stringify(wire.calls[1].body.messages).includes('i1-call-1'),
     JSON.stringify({ calls: wire.calls.length }));
-  check('I1 the request tools are the REAL product registry serialized by the real adapter',
-    Array.isArray(wire.calls[0].body.tools) && wire.calls[0].body.tools.length === 2
-      && wire.calls[0].body.tools[0].type === 'function'
-      && wire.calls[0].body.tools[0].function.name === 'bash',
+  check('I1 the adapter serializes both Product tools and the Harness renewal tool',
+    JSON.stringify(wire.calls[0].body.tools.map((tool) => [tool.type, tool.function.name]))
+      === JSON.stringify(['bash', 'cloud_bash', 'renew_tool_budget'].map((name) => ['function', name])),
     JSON.stringify(wire.calls[0].body.tools));
   check('I1 the final answer was projected and the executor ran exactly once',
     itemsOf(ui).some((i) => i.kind === 'assistant' && i.text.includes('Joint I1 final answer'))
@@ -1840,13 +1839,13 @@ function parkProviderWrite(ui, marker) {
 }
 
 // =====================================================================
-// I9 — task-limit settings over the REAL chain (harness PR #15)
+// I9 — tool-budget pause and continuation over the real chain
 // =====================================================================
 // The product settings path (store.settings.maxToolCalls → applySettings →
 // session.setMaxToolCalls on the REAL harness session) drives the per-task
 // tool-call budget: with the limit set to 8, a task whose scripted model
 // wants a 9th tool call is PAUSED after the 8th instead — the
-// iteration_limit warning names the limit and tells the user to send
+// budget_exhausted warning names the limit and tells the user to send
 // 继续 to resume in the same conversation, and the 9th provider request
 // never happens.
 {
@@ -1861,13 +1860,14 @@ function parkProviderWrite(ui, marker) {
   for (let i = 1; i <= 8; i++) {
     wire.push(wire.openai(null, [wire.toolCall('i9-call-' + i, 'echo i9-' + i + ' > /tmp/joint-i9-' + i + '.txt')]));
   }
-  wire.push(wire.openai('I9 SHOULD NEVER BE REACHED')); // a 9th response would prove the limit leaked
+  wire.push(wire.openai('I9 resumed answer')); // only the explicit continuation may dispatch this request
   await ui.submit('joint I9: paused at the tool-call limit');
   const conv9 = findConv(ui, 'joint I9: paused at the tool-call limit');
   check('I9 the task paused at the configured tool-call limit',
-    conv9 && conv9.status === 'iteration_limit' && ui.store.busy === false,
+    conv9 && conv9.status === 'budget_exhausted' && conv9.runState === 'paused'
+      && conv9.pausedTask?.reason === 'budget_exhausted' && ui.store.busy === false,
     JSON.stringify({ status: conv9 && conv9.status, busy: ui.store.busy }));
-  const warn9 = itemsOf(ui).find((i) => i.kind === 'warning' && i.code === 'iteration_limit');
+  const warn9 = itemsOf(ui).find((i) => i.kind === 'warning' && i.code === 'budget_exhausted');
   check('I9 the pause warning names the limit and tells the user to send 继续',
     !!warn9 && warn9.text.includes('8') && warn9.text.includes('继续'),
     warn9 && warn9.text);
@@ -1878,8 +1878,73 @@ function parkProviderWrite(ui, marker) {
   check('I9 the 8th tool call really executed before the pause',
     typeof file9 === 'string' && file9.includes('i9-8'),
     JSON.stringify(String(file9).slice(0, 40)));
+  const saved9 = (await PersistenceServiceInstance.loadConversations()).find((conv) => conv.id === conv9.id);
+  check('I9 paused state is persisted on the same conversation', saved9?.pausedTask?.reason === 'budget_exhausted');
+  await ui.resumePausedTask('another-conversation');
+  check('I9 a stale continuation action cannot send into the current conversation', wire.calls.length === 8);
+  await ui.resumePausedTask(conv9.id);
+  check('I9 explicit continuation sends one new user turn with existing history',
+    wire.calls.length === 9 && inst.counts.tool === 8
+      && JSON.stringify(wire.calls[8].body.messages).includes('joint I9: paused at the tool-call limit')
+      && JSON.stringify(wire.calls[8].body.messages).includes('Continue the task from where it paused')
+      && conv9.status === 'completed' && conv9.pausedTask === null
+      && conv9.items.some((item) => item.content === 'I9 resumed answer'));
   inst.restore();
   configureModel(ui, null);
+}
+
+// I10 — renewal settings, numeric Runtime results and the error circuit breaker.
+{
+  const wire = createWire('joint-i10');
+  const ui = await freshStore('joint-i10');
+  applyJointSettings(ui);
+  configureModel(ui, wire);
+  Object.assign(ui.store.settings, { limitRenewals: true, maxRenewals: 1 });
+  ui.applySettings();
+  for (const id of ['renew-first', 'renew-second']) {
+    wire.push(wire.openai(null, [{ id, type: 'function', function: { name: 'renew_tool_budget', arguments: '{}' } }]));
+  }
+  wire.push(wire.openai('I10 renewal finished'));
+  await ui.submit('joint I10: renewal settings');
+  const renewalConv = findConv(ui, 'joint I10: renewal settings');
+  const renewal = renewalConv?.toolBudgetRenewal;
+  check('I10 the explicit cap allows one renewal and retains the second renewal denial',
+    renewal?.approved === false && renewal?.reason === 'renewal_limit_reached' && renewal?.addedToolCalls === 0
+      && renewal?.remaining === 192 && renewal?.renewalsUsed === 1 && renewal?.consecutiveErrors === 0,
+    JSON.stringify(renewal));
+
+  ui.newTask();
+  const runtime = await ui.whenRuntimeSession();
+  const execute = runtime.execute;
+  runtime.execute = async function (request) {
+    // Supply the integer at the Runtime boundary. The pinned Runtime
+    // reports failures through ok/isError without this optional field.
+    const result = await execute.call(this, request);
+    return { ...result, exitCode: 42 };
+  };
+  try {
+    for (let i = 1; i <= 20; i++) {
+      wire.push(wire.openai(null, [wire.toolCall('i10-fail-' + i, 'cat /tmp/nonexistent-i10')]));
+    }
+    const callsBeforeFailures = wire.calls.length;
+    await ui.submit('joint I10: circuit breaker');
+    const failed = findConv(ui, 'joint I10: circuit breaker');
+    const results = failed?.items.filter((item) => item.kind === 'tool') || [];
+    check('I10 twenty consecutive business errors pause the task and stop dispatch',
+      wire.calls.length === callsBeforeFailures + 20 && failed?.runState === 'paused'
+        && failed?.pausedTask?.reason === 'consecutive_errors_paused');
+    check('I10 exact exit codes reach failed Timeline entries and normalized history',
+      results.length === 20 && results.every((item) => item.state === 'failed' && item.result.exitCode === 42 && !item.result.success)
+        && (await PersistenceServiceInstance.loadNormalizedMessages(failed.id))
+          .filter((row) => row.kind === 'tool_result' && row.exitCode === 42).length === 20);
+    wire.push(wire.openai('I10 circuit breaker resumed'));
+    await ui.resumePausedTask(failed.id);
+    check('I10 the same continuation action clears the circuit-breaker pause',
+      failed?.runState === 'idle' && failed?.status === 'completed' && failed.pausedTask === null);
+  } finally {
+    runtime.execute = execute;
+    configureModel(ui, null);
+  }
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
