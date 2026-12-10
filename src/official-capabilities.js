@@ -2,7 +2,7 @@ import { isOfficialCapabilityDownload, OFFICIAL_RELEASE_BASE } from './official-
 
 export { isOfficialCapabilityDownload } from './official-release-url.js';
 
-const CATALOG_URL = 'https://raw.githubusercontent.com/boccchi2993/locus-example-capabilities/79ace33c7ed5916c3ea91ba4df8d0d987f76b217/catalog.json';
+const CATALOG_URL = 'https://raw.githubusercontent.com/boccchi2993/locus-example-capabilities/main/catalog.json';
 const DOWNLOAD_TIMEOUT_MS = 130000; // leave room for the relay's 120s deadline
 
 export function parseOfficialCapabilityCatalog(value) {
