@@ -20,17 +20,17 @@ The orchestration layer: AgentSession, provider adapters, approvals, persistence
 
 ## Model-facing tools
 
-Current registry: `bash` and `cloud_bash` (unconfigured; expected to fail). The shell command registry is a separate layer.
+The execution tools are `bash` and `cloud_bash` (unconfigured; expected to fail). The Harness exposes `renew_tool_budget` as a host-managed control, with a shell MCP fallback. The bounded shell registry is separate.
 
 ## Capability
 
 The user-facing product unit. A Capability composes Plugins, Skills, and MCP requirements. States: `disabled`, `needs-connection`, `ready`, `error`.
 
-Production catalogs are currently empty.
+The [official catalog](https://github.com/boccchi2993/locus-example-capabilities/blob/main/catalog.json) lists six .locus capabilities. Download and installation are separate steps.
 
 ## Plugin
 
-Local implementation code. Plugin v1 descriptor authority is `none`. Current main has a provider seam and synthetic Python proof, not a production trusted package loader.
+Local implementation code whose descriptor authority is `none`. D10/D13 use verified Python wheel artifacts delivered from installed packages, with offline worker installation and an import check before READY.
 
 ## SkillDefinition
 
@@ -54,7 +54,7 @@ Definitions may be shared; instances are never shared. Read is free; create/writ
 
 External authority: credentials, durable remote state, structured remote operations, or authenticated data.
 
-Composition v1 models requirement state; production MCP transport/auth is future work.
+Remote bearer-authenticated Streamable HTTP MCP ships through standalone capabilities (D15), with credentials mediated by the host and operations subject to approval. Browser-native OAuth and local stdio MCP are not shipped.
 
 ## TaskEnvironment
 
@@ -100,14 +100,14 @@ An editable source directory containing one Capability manifest plus its local P
 
 The validated logical build output of a Capability Project: normalized runtime descriptors, immutable Skill default bytes, Plugin artifact bytes, and generated size/hash integrity metadata.
 
-The physical archive/container format is not frozen yet.
+D10 defines .locus as a deterministic store-only ZIP with a closed manifest. The reader also accepts older compatible deflate packages.
 
 ## Package Registration
 
-The act of making an imported Capability Bundle available to CapabilityManager. Authoring v1 may keep registration page-session only.
+The act of making an explicitly approved Capability Bundle available to CapabilityManager. Installed bundles persist locally and are re-verified on boot.
 
 Registration is distinct from enabling a Capability.
 
 ## Capability Authoring SDK
 
-The future deterministic local library that validates projects, builds bundles, and inspects generated packages. The later `capability-authoring` Capability will expose this machinery to Locus through ordinary local Python plus a Skill describing the workflow.
+The deterministic local library for validating projects, building bundles, and inspecting packages. The official capability-authoring@1.1.2 bundles locus_capability_sdk 1.3.0 and a Skill for the workflow, including offline third-party wheel tools.

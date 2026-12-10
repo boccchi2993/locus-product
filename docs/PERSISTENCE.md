@@ -4,7 +4,7 @@ Locus persistence is local to the browser profile. It remembers durable machine 
 
 ## Storage substrate
 
-The canonical database is IndexedDB named `locus`, schema version `3`. The upgrade function is explicit: `0 → 1` creates the original stores, `1 → 2` adds the `providerFrames.conversationId` index and deletes the unscoped legacy `secrets/apiKey` record, and `2 → 3` adds durable attachment metadata plus the provider/model capability registry. Migration never guesses which endpoint an old key belonged to.
+The canonical database is IndexedDB named `locus`, schema version `4`. The upgrade function is explicit: `0 → 1` creates the original stores, `1 → 2` adds the `providerFrames.conversationId` index and deletes the unscoped legacy `secrets/apiKey` record, and `2 → 3` adds durable attachment metadata plus the provider/model capability registry; `3 → 4` adds the `capabilityPackages` store. Migration never guesses which endpoint an old key belonged to.
 
 | Store | Purpose | Important indexes |
 | --- | --- | --- |
@@ -14,11 +14,12 @@ The canonical database is IndexedDB named `locus`, schema version `3`. The upgra
 | `providerFrames` | Provider-native protocol frames | unique `sessionId + sequence`, `sessionId`, `conversationId` |
 | `normalizedMessages` | Provider-neutral semantic projection | unique `conversationId + sequence`, `conversationId` |
 | `settings` | Endpoint, model, proxy and dialect settings | key `key` |
-| `secrets` | Explicitly remembered API keys only | key `key` |
+| `secrets` | Remembered provider API keys, separate from history | key `key` |
 | `workspaceHandles` | User-selected external directory handles | key `key` |
 | `meta` | Small schema/runtime metadata | key `key` |
 | `attachments` | Durable image attachment metadata (bytes live in OPFS) | `sha256` |
 | `capabilities` | Provider/model input-capability evidence (currently image input) | key `key` |
+| `capabilityPackages` | Installed package metadata; file bytes in OPFS `capability-packages/` outside the VFS | package ID |
 
 If IndexedDB or OPFS cannot be initialized, Locus stays usable in memory-only mode and exposes the degraded state in Settings. It never silently drops old history to recover quota. The storage estimate is informational, not a correctness decision.
 
@@ -30,7 +31,7 @@ Durable state:
 - provider-native replay frames and provider sessions;
 - normalized semantic history;
 - endpoint/model/dialect settings;
-- API keys only after the user explicitly enables Remember API key;
+- locally remembered API keys by default (opt-out under D12);
 - `/home/locus` and `/mnt/plugins` through OPFS when the browser supports it;
 - capability-private SkillInstances under `/home/locus/.skills/...`;
 - content-addressed image attachment bytes in OPFS plus their IndexedDB metadata;
@@ -77,7 +78,7 @@ The selected external folder handle is stored in IndexedDB. Startup checks `quer
 
 ## API keys and threat model
 
-API keys are not durable by default. Remember API key is an explicit opt-in and stores the key locally in the browser profile, separate from settings. Each remembered key is indexed by `{provider, adapterId, dialect, endpointIdentity}`; endpoint identity normalizes scheme/hostname/default port/trailing slash while retaining the path. Turning it off deletes only the current destination's key; Forget API keys clears the complete secret store. Values are redacted from persisted events, raw frames, normalized messages and other persistence projections.
+Under [D12](DECISIONS.md#d12), Remember API key defaults on and stores the key locally in the browser profile, separate from settings. It can be turned off. Each remembered key is indexed by `{provider, adapterId, dialect, endpointIdentity}`; endpoint identity normalizes scheme/hostname/default port/trailing slash while retaining the path. Turning it off deletes only the current destination's key; Forget API keys clears the complete secret store. Values are redacted from persisted events, raw frames, normalized messages and other persistence projections.
 
 Local browser-profile storage is not immune to XSS, not hardware secured and not cryptographically isolated. Locus does not claim otherwise and does not implement fake encryption by storing an AES key beside its ciphertext.
 
@@ -85,7 +86,7 @@ Local browser-profile storage is not immune to XSS, not hardware secured and not
 
 `/home/locus` is the durable local home when OPFS is available. Capability-private SkillInstances live under `.skills/<capability-id>/` and therefore survive reload/re-enable; removing a Capability deletes that private directory, and re-adding materializes defaults again.
 
-`/mnt/plugins` is a durable, system-controlled namespace backed by OPFS, but current `main` ships no production Plugin catalog or trusted artifact installer. The namespace and persistence plumbing exist ahead of the package-delivery milestone; their existence is not evidence that production plugin bytes are installed.
+`/mnt/plugins` exposes system-controlled, read-only plugin metadata for a task; it is not the package-byte store. Approved .locus archives persist in OPFS `capability-packages/` outside the VFS; installed package bytes are checked against the registry SHA-256 on boot before CapabilityManager can use them. Verified wheels can then be delivered for offline loading without granting new authority.
 
 The canonical `/home/locus` skeleton is `.skills`, `.config/locus/mcp`, and `.cache/locus`; it is recreated after mount, Clear home, and Reset. Local code state never implies credentials, remote authority, or MCP authority.
 

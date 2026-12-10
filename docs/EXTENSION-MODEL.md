@@ -9,7 +9,7 @@
 
 Capability is the normal user-facing installation/configuration unit. It declaratively references Plugins, SkillDefinitions, and MCP requirements.
 
-Production catalogs are currently empty.
+The official six-item Release catalog is shipped (D11). Catalog download verifies the asset checksum and goes through the same explicit import and persistence path as a local .locus file (D10).
 
 Capability runtime composition and Capability package distribution are separate layers. The package/authoring contract is defined in [CAPABILITY-PACKAGE.md](CAPABILITY-PACKAGE.md); a package must normalize into the existing runtime descriptors rather than replacing them.
 
@@ -29,15 +29,8 @@ Closed v1 rules:
 - a broken required plugin fails honestly;
 - ordinary runtime APIs are preferred over new domain tools.
 
-Current main has a synthetic provider proof only.
+Current plugins enter Python only as verified wheel artifacts in installed .locus packages (D10/D13); the obsolete source-text payload path is not supported. See [Capability installation](CAPABILITY-INSTALL.md).
 
-> Implementation status (2026-10-17, after the wheel-only migration): the
-> sentence above is out of date. The synthetic provider proof is GONE — the
-> PluginRuntimeProvider seam and the source-text (files) payload path were
-> deleted from locus-harness (D10 §6), and plugins now enter Python ONLY as
-> verified wheel artifacts inside installed `.locus` capability packages.
-> See [DECISIONS.md](DECISIONS.md) D10 and
-> [CAPABILITY-INSTALL.md](CAPABILITY-INSTALL.md).
 
 ## 4. Trusted Plugin Runtime v1 — milestones
 
@@ -81,8 +74,7 @@ Supporting facts:
   package artifact bound, lowercase hex SHA-256, bytes view with
   `byteLength == size`) and takes an OWN COPY of the exact declared byte
   range — a caller mutating its bytes or the surrounding backing buffer
-  afterwards can never change future boots. The same canonical plugin id
-  gate covers the legacy synthetic source path.
+  afterwards can never change future boots.
 - The worker NEVER trusts the channel: it re-verifies byte identity before
   writing anything, installs from `/tmp/locus-plugin-artifacts/<sha256>/`,
   deletes the scratch file in every outcome, and smoke-imports every
@@ -97,27 +89,7 @@ Supporting facts:
   Plugin install time is bounded by the initialization bootstrap budget,
   never the 30s user execution budget.
 
-NOT YET (v1B and beyond):
-
-- CapabilityManager artifact refs / `PluginRuntimeProvider` wheel loader;
-- PluginArtifactStore (production artifact storage beyond the test seam);
-- Capability Package import UI, imported-package registration;
-- Reference Capability; self-hosting;
-- the legacy `files: {sourceText}` synthetic composition path still exists
-  (explicitly labeled LEGACY SYNTHETIC COMPOSITION PATH in the worker) and
-  is scheduled for removal/isolation in v1B.
-
-> Implementation status (2026-10-17, after the wheel-only migration): the
-> first three "NOT YET" items are DONE — the CapabilityManager consumes
-> registered wheel artifacts (`registerPackage` artifacts, wheel-only
-> payloads), the Capability Package import UI ships, and installed packages
-> persist across reloads with boot-time re-verification. The legacy
-> source-text path is deleted from the harness (D10 §6); the runtime-side
-> `files` branch in the worker is removed by the locus-runtime repository,
-> not here. See [DECISIONS.md](DECISIONS.md) D10 and
-> [CAPABILITY-INSTALL.md](CAPABILITY-INSTALL.md).
-
-> 注：已由 [DECISIONS.md](DECISIONS.md) D10 取代，见 [CAPABILITY-INSTALL.md](CAPABILITY-INSTALL.md)。
+Product now persists and re-verifies approved .locus packages, then supplies verified wheel artifacts to CapabilityManager and the offline worker loader. No source-text plugin loader is part of this path. The reference capability and self-hosted authoring workflow were live-accepted in the [December preview](LIVE-ACCEPTANCE-2026-12.md).
 
 No worker/Plugin network authority, arbitrary model URL, marketplace, PyPI
 resolver, dependency solver, model-triggered install, or new model tool in
@@ -135,13 +107,7 @@ project -> validate -> build -> explicit user import -> CapabilityManager -> Tas
 
 A model may author package files in a user-authorized workspace, but installation remains a separate explicit user trust action.
 
-The package CORE is implemented: `src/capability-package.js` validates a
-project, builds an immutable logical bundle (builder-computed sizes +
-SHA-256, canonical lock) and inspects it - with zero writes and zero
-trust transition. Import UI, imported-package registration and the
-Trusted Plugin Runtime that consumes verified artifact bytes remain
-pending. See [CAPABILITY-PACKAGE.md](CAPABILITY-PACKAGE.md) section 2b
-for the implemented normative facts.
+The package core validates projects, builds deterministic store-only .locus archives and inspects their manifest without writing or establishing trust. Product ships import review, durable registration, artifact delivery, and boot re-verification. The official capability-authoring package bundles the local SDK for self-hosted authoring and offline wheel inspection (D14). The user still owns the import decision.
 
 See [CAPABILITY-PACKAGE.md](CAPABILITY-PACKAGE.md) and [CAPABILITY-AUTHORING.md](CAPABILITY-AUTHORING.md).
 
@@ -151,13 +117,13 @@ SkillDefinition is immutable metadata. SkillSourceStore holds defaults. Enabling
 
 ## 7. MCP
 
-MCP is for credentials, durable remote state, structured remote actions, and authenticated data. Current composition models requirement state only; production connector/auth implementation is future work.
+MCP is for credentials, durable remote state, structured remote actions, and authenticated data. Standalone capabilities can declare remote bearer-authenticated Streamable HTTP MCP servers (D15). Host credentials stay out of the model and worker; connection and actions follow their own authorization and approval rules.
 
 ## 8. Candidate product studies
 
 `docs/plugins/` contains exploratory Spreadsheet/Document/PDF requirements. They are not a committed first batch or priority order.
 
-Product selection follows real trajectories after Trusted Plugin Runtime is proven.
+The shipped official document capabilities are separate from these exploratory studies.
 
 ## 9. Core admission test
 

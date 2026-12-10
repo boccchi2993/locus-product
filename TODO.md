@@ -138,7 +138,7 @@ results. Preserve first failures and distinguish new runs from historical eviden
 do not use retries or relaxed assertions to manufacture success.
 
 The verified M4b tuple and candidate artifact remain documented in
-[the mainline verification record](docs/M4B-MAINLINE-VERIFICATION.md). Future
+[the mainline verification record](docs/archive/M4B-MAINLINE-VERIFICATION.md). Future
 compatibility requires a fresh candidate result for the precise tuple.
 
 ## 2026-10-30 新增条目

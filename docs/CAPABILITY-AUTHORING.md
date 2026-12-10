@@ -1,6 +1,6 @@
 # Locus Capability Authoring and Self-Hosting
 
-> Status: **workflow/acceptance specification.** The package core (Phase A steps 1-3) is implemented in `src/capability-package.js` with coverage in `tests/capability-package.test.cjs`; the imported-package registry, import UI, CapabilityManager integration and Plugin artifact delivery remain pending.
+> Status: **Phases A–D implemented; self-hosted Word authoring live-accepted in the [December 2026 preview](LIVE-ACCEPTANCE-2026-12.md).** Package validation/build/inspection, import review and persistence, offline wheel delivery, and the official capability-authoring package are available.
 > Depends on: [CAPABILITY-PACKAGE.md](CAPABILITY-PACKAGE.md), [EXTENSION-MODEL.md](EXTENSION-MODEL.md), and Trusted Plugin Runtime v1.
 
 The goal is not merely to parse `capability.json`.
@@ -61,15 +61,15 @@ Output: safe summary:
 - artifact sizes/hashes;
 - validation state.
 
-These operations should eventually be exposed through a small local SDK. CLI spelling is not frozen yet; a future wrapper might look like:
+The official capability-authoring@1.1.2 bundles locus_capability_sdk 1.3.0. In ordinary CPython, the CLI supports:
 
-```
+```sh
 python -m locus_capability_sdk validate .
-python -m locus_capability_sdk build . --output dist/
-python -m locus_capability_sdk inspect dist/
+python -m locus_capability_sdk build . dist/
+python -m locus_capability_sdk inspect dist/example-1.0.0.locus
 ```
 
-The stable contract is the operation, not those exact flags.
+In browser Pyodide, do not use `python -m`: write/run a local Python script that imports `locus_capability_sdk` directly and calls its functions.
 
 ## 3. Phase A — framework implementation
 
@@ -90,18 +90,11 @@ Implement the minimum infrastructure required for a package to exist independent
 
 > 注：已由 [DECISIONS.md](DECISIONS.md) D10 取代，见 [CAPABILITY-INSTALL.md](CAPABILITY-INSTALL.md)。
 
-No product Capability is required yet.
+Validation, build and inspection do not require enabling a Product capability. The official catalog and reference capabilities now ship separately.
 
 ## 4. Phase B — Trusted Plugin Runtime
 
-Status: the v1A primitive is implemented — a tiny synthetic pure-Python
-wheel is delivered as verified artifact bytes and installed OFFLINE in the
-strict-CSP worker before READY (worker-side size + SHA-256 re-verification,
-micropip `emfs:` + `deps=False`, declared-import smoke test, installer
-retirement). See EXTENSION-MODEL.md section 4 and CAPABILITY-PACKAGE.md
-section 11. What remains contract-only is the wiring from an IMPORTED
-bundle to that runtime seam (CapabilityManager artifact refs, the
-production artifact store, the import UI).
+Status: implemented. Approved, persisted packages register verified wheel artifact bytes for offline installation before READY. The worker re-verifies size and SHA-256 and checks declared imports; this path adds no worker network or credential authority. See the [extension model](EXTENSION-MODEL.md) and [capability package](CAPABILITY-PACKAGE.md) contracts.
 
 The wheel should have:
 
@@ -322,33 +315,6 @@ The authoring framework becomes mature enough to build real product Capabilities
 
 At that point Spreadsheet, Document, PDF, RAG, repository workflows, or other product capabilities can be selected from real trajectories rather than hard-coded into the core.
 
-## 11. Milestone sequence
+## 11. Delivery sequence
 
-```
-DONE
-Capability Composition + mutable SkillInstances
-Documentation / terminology foundation
-
-NOW / NEXT
-Capability Package + Authoring contract
-        |
-        v
-Trusted Plugin Runtime v1
-        |
-        v
-Authoring validator / builder / import path
-        |
-        v
-Reference Capability E2E
-        |
-        v
-Capability Authoring Capability
-        |
-        v
-Self-hosted Capability E2E
-        |
-        v
-First real product Capability selected from trajectories
-```
-
-The order matters. Self-hosting before the package/runtime path is real would only teach the model to automate internal hacks.
+Phases A–D are shipped: validate/build/inspect, reviewed import and registration, verified offline wheels, reference capability acceptance, and self-hosted authoring through the official capability package. The December preview confirmed an independent use of the imported model-authored Word capability in a new task. See [live acceptance](LIVE-ACCEPTANCE-2026-12.md) and the [public roadmap](ROADMAP.md) for remaining work.

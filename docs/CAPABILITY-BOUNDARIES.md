@@ -1,6 +1,6 @@
 # Locus Capability Boundaries
 
-> Repository evolution: [Runtime / Harness / Product split](REPOSITORY-SPLIT.md) defines the agreed target ownership, independent repositories and migration gates. The split is not yet implemented; current behavior below remains the baseline.
+> Historical context: [Runtime / Harness / Product split](archive/REPOSITORY-SPLIT.md) records the original ownership boundaries and migration gates. The split has shipped; the capability boundaries below describe the current contract.
 
 > This document defines what belongs in the browser runtime, what belongs in the harness, and what should stay outside the core.
 

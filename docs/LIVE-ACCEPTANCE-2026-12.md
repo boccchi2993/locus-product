@@ -18,4 +18,15 @@ A Windows Chromium session tested the packaged local Pages preview of Product co
 
 The acceptance candidate's original pull-request CI had a passing unit job and a failing packaged-browser job. The failing suite reported 55 passing assertions and one failure. GitHub Actions run `48351466280` records this result.
 
-Product, Harness, and the example-capabilities candidate changes remain on pull-request branches. Production deployment, its deployment ID, and production SSE validation are pending.
+That report is the local preview record; the later production release is documented below.
+
+## RC2 Production Release Update (2026-12-10)
+
+| Repository | Production release main SHA |
+| --- | --- |
+| locus-runtime | `415878e917b5496ce9ac3ea9ce3183fe1c28ba13` |
+| locus-harness | `f528f74c70566ea46374463827681a63b5cab884` |
+| locus-example-capabilities | `1b9c5a3b344b23e0f6bc65c42c3f11610c919e78` |
+| locus-product | `a02fcb2a087a12d1b250f59a271fc999c8f9ac44` |
+
+Cloudflare Pages production deployed as `17fa121e-b87e-40f2-9a44-bcbc9cc7c345`. The public site and keyless checks passed; `/fetch` returned HTTP 200 for the official 6.63 MB Word package in 0.48 s with SHA-256 matching the catalog. The owner waived true-model production Test Connection, SSE, Stop, and the nonzero Bash exit-code UI check. Those are not production passes; the real-model work above was on the local preview.

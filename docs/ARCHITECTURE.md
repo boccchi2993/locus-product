@@ -1,6 +1,6 @@
 # Locus Architecture
 
-> Repository evolution: [Runtime / Harness / Product split](REPOSITORY-SPLIT.md) defines the agreed target ownership, independent repositories and migration gates. The split is not yet implemented; current behavior below remains the baseline.
+> The four-repository split is implemented and live. See the [archived split plan](archive/REPOSITORY-SPLIT.md) for original ownership and migration gates.
 
 > Status: current architecture on `main`.  
 > Normative concepts live alongside the implementation; historical audit documents are snapshots, not current truth.
@@ -45,10 +45,7 @@ These layers are deliberately different. A Plugin cannot smuggle in authority me
 
 ## 3. Model-facing surface
 
-Current model-visible tools are exactly:
-
-- `bash` — the local browser machine;
-- `cloud_bash` — an unconfigured legacy/escalation stub that currently fails.
+The model-facing local execution tool is `bash`, with `cloud_bash` preserved as an unconfigured escalation stub (D6). The Harness also supplies the host-managed `renew_tool_budget` control, which requests more tool calls without adding sandbox authority; its text-fallback alias is exposed through the shell `mcp` command. Remote MCP operations use that shell command rather than adding new local execution tools (D4 / D15).
 
 > [DECISIONS.md D6](DECISIONS.md#d6) 决定保留 cloud_bash：不得以“过度设计”或“简化”为由移除，修改须经所有者批准。
 
@@ -112,7 +109,7 @@ Capability
 TaskEnvironment
 ```
 
-Production catalogs are empty today. The composition runtime is real and tested; product capabilities have not yet been selected.
+The official catalog ships six downloadable .locus packages. Product verifies each downloaded package against the SHA-256 in its catalog entry, requires explicit import review, persists approved packages, and delivers verified Python wheels for offline installation before runtime READY. See [Capability installation](CAPABILITY-INSTALL.md) and [Extension model](EXTENSION-MODEL.md).
 
 Skill semantics are intentionally stronger than “a prompt file”:
 
@@ -145,15 +142,14 @@ See `SECURITY-MODEL.md` and `APPROVALS.md`.
 
 IndexedDB stores structured metadata/history. OPFS stores durable local bytes such as `/home/locus` when available. Provider replay checkpoints are kept separate from presentation state.
 
-Current persistence schema version is 3.
+Current persistence schema version is 4, including the capability package registry; package bytes are held in OPFS outside the VFS.
 
 See `PERSISTENCE.md`.
 
 ## 10. Extension direction
 
-The next extension-layer milestone is **Trusted Plugin Runtime v1**: real verified local artifacts, offline runtime installation, and smoke-import before READY, proven first with a synthetic wheel.
+The production extension path now supports reviewed .locus packages, verified offline wheels, local self-hosted authoring, and standalone remote MCP capabilities. The [roadmap](ROADMAP.md) separates shipped features from next work. The extension path does not grant model-triggered installation or new Plugin authority.
 
-It must not reopen the closed Capability/Skill model. It must not add a marketplace, arbitrary remote manifests, model-triggered package installation, or new Plugin authority.
 
 ## 11. Documentation authority
 

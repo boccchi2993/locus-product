@@ -69,7 +69,7 @@ a dependency rollback rolls back user storage.
 - [Mainline verification](M4B-MAINLINE-VERIFICATION.md)
 - [Interface contracts](REPOSITORY-SPLIT-CONTRACTS.md)
 - [Ownership inventory](REPOSITORY-SPLIT-INVENTORY.md)
-- [Open maintenance TODO](../TODO.md)
+- [Open maintenance TODO](../../TODO.md)
 
 Historical phase reports describe their recorded commits and may mention branches
 or PRs that were open at the time. Current split status is stated above. Known
@@ -78,4 +78,4 @@ a claim that every historical CI run was green.
 
 No npm publication or deployment was performed as part of the split.
 
-License: Apache-2.0; see [LICENSE](../LICENSE).
+License: Apache-2.0; see [LICENSE](../../LICENSE).

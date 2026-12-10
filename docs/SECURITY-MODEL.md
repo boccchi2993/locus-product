@@ -13,7 +13,7 @@ Approval can reduce autonomy; it cannot manufacture authority.
 - Workspace/upload/network/tool content is data, not policy.
 - Model-generated shell/Python is an untrusted proposed action.
 - Runtime code, fixed manifests, and trusted descriptor/source catalogs are harness inputs.
-- Model APIs, relays, and future MCP services are separate remote boundaries.
+- Model APIs, relays, and remote MCP services are separate remote boundaries.
 
 ## 3. Filesystem authority
 
@@ -49,13 +49,13 @@ Prompt injection may propose a change. It cannot silently persist one.
 
 Capability enablement does not auto-connect MCP. Plugin v1 authority is exactly `none`.
 
-The future trusted package loader may acquire verified code through the trusted harness, but Plugin code still must not inherit network, DOM, credentials, or MCP authority. (The v1A offline wheel bootstrap primitive implements exactly this: verified wheel bytes in, pre-READY offline install, no new authority for the plugin or for user Python.)
+The trusted package loader passes verified wheel bytes to the worker for offline installation before READY. Plugins do not inherit network, DOM, credentials, or MCP authority.
 
-## 8. Capability package import (planned authoring boundary)
+## 8. Capability package import (implemented, D10)
 
-The Capability Package/Authoring design introduces an explicit trust transition: **writing/building extension code is not the same as installing it**.
+Capability import enforces an explicit trust transition: **writing/building extension code is not the same as installing it**.
 
-A future import path must require an explicit user action before model-authored or third-party code becomes registered extension code. Structural validation and SHA-256 prove coherence/identity, not benevolence.
+The import dialog requires explicit user approval before model-authored or third-party code becomes registered extension code. Structural validation and SHA-256 prove coherence/identity, not benevolence.
 
 After import, Plugin authority is still `none`: package code receives only the local computation/filesystem authority of the runtime it joins and no extra network, DOM, browser credential, API-key, arbitrary parent-RPC, or MCP authority.
 
@@ -67,12 +67,8 @@ Image support is a compatibility decision, not an authority grant. Provider/mode
 
 ## 10. Secrets
 
-API keys are not persisted by default.
-
-> Superseded by [DECISIONS.md D12](DECISIONS.md#d12) (2026-10-23): credentials the user connects — capability credentials, MCP tokens, and the model API key — are saved on this device by default (opt-out), still never reachable by the model.
-
-Opt-in storage is destination-aware and separate from conversation/provider history.
+Under [D12](DECISIONS.md#d12), credentials the user connects and remembered model API keys are saved locally by default, with an opt-out. Storage is destination-aware and separate from conversation/provider history. Raw secrets are never exposed to the model through the capability, tool-result, or persistence projection.
 
 ## 11. Explicit non-claims
 
-Locus does not claim full POSIX isolation, hostile-code sandbox certification, a browser TCP/IP stack, automatic rollback of committed side effects, authenticated browser automation, a production Plugin marketplace, or a production MCP transport/auth layer on current main.
+Locus does not claim full POSIX isolation, hostile-code sandbox certification, a browser TCP/IP stack, automatic rollback of committed side effects, authenticated browser automation, a production Plugin marketplace, browser-native OAuth MCP, or local stdio MCP servers. Remote bearer-authenticated Streamable HTTP MCP is shipped (D15).

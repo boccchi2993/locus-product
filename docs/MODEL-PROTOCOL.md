@@ -200,9 +200,7 @@ Those rules belong behind the model adapter boundary.
 
 ## 5a. Native tool calling and the neutral tool result
 
-Tool definitions are a single provider-neutral registry
-(`AGENT_TOOL_DEFINITIONS` in `src/tools.js`): name, description and a
-JSON-Schema `inputSchema`. Adapters map it onto the provider wire shape:
+Product defines business tools in the provider-neutral `AGENT_TOOL_DEFINITIONS` registry (`src/tools.js`): name, description and JSON-Schema `inputSchema`. Harness adds the host-owned renewal control independently. Adapters map tool definitions onto the provider wire shape:
 
 - OpenAI: `tools: [{ type: 'function', function: { name, description, parameters: inputSchema } }]`
 - Anthropic: `tools: [{ name, description, input_schema: inputSchema }]` (no forced `tool_choice` — the model decides)
@@ -227,8 +225,7 @@ entries at serialization time (`prepareHistory`):
 
 Multiple native calls in one response execute **sequentially, in
 provider order** (never in parallel — filesystem mutations must not
-race). The total number of tool calls processed per task is capped
-(MAX_TOOL_ITERATIONS = 32, counting calls, not model turns); a batch
+race). The default task allowance is 128 business tool calls, not model turns. The host-managed `renew_tool_budget` call grants 64 more on approval. Ten consecutive errors block renewal until a successful business call; after warning, 20 consecutive errors pause the run. Renewal itself does not reset errors or spend a business call. Renewals are unlimited by default; when the user enables a limit, the default cap is two. A consecutive-error pause is distinct from budget exhaustion. A batch
 that would exceed the remaining budget is refused whole, never
 partially executed. Cancellation mid-batch never starts the remaining
 calls; they receive an honest "not executed" failure result so every
@@ -339,25 +336,12 @@ The agent loop should preserve the distinction between:
 - tool result,
 - system/developer policy.
 
-## 8. Streaming direction
+## 8. Implemented SSE streaming
 
-Future streaming support should emit structured runtime events rather than concatenate everything into one UI string.
+The Harness supports provider-native SSE for OpenAI Chat, OpenAI Responses, and Anthropic Messages. The ModelClient and adapters maintain provider-native replay state while emitting provider-neutral text, reasoning, tool, usage, error and completion information for the UI. Stop cancels the in-flight stream; the UI can retain visible partial output without treating it as a replay checkpoint.
 
-Potential events:
+Output limits are optional: OpenAI Chat omits `max_tokens` and Responses omits `max_output_tokens` if unset. Anthropic defaults to 16,384 when unset. The separate connection probe `verify()` explicitly requests an output cap of 1,024 tokens.
 
-```
-assistant_start
-reasoning_delta
-reasoning_end
-text_delta
-tool_call
-tool_result
-usage
-error
-done
-```
-
-The event API should remain provider-neutral while the provider adapter retains native message state internally.
 
 ## 9. Workspace/session isolation
 
@@ -383,7 +367,7 @@ The harness should avoid silently deleting model state merely because the curren
 
 ## 11. Current architecture
 
-Implemented (P2, `refactor/provider-adapter`):
+Current provider and host wiring:
 
 ```
 ProviderAdapter (locus-harness src/model-adapters.js)
@@ -398,7 +382,7 @@ ProviderAdapter (locus-harness src/model-adapters.js)
   |
 ModelClient (locus-harness src/model.js)
   |
-  +-- adapter selection (getProviderAdapter: auto/openai/anthropic)
+  +-- adapter selection (OpenAI Chat / ResponsesAdapter / Anthropic)
   +-- transport: direct fetch, /proxy relay fallback
   +-- deadlines, size caps, error taxonomy, endpoint fallback
   +-- one-time tools downgrade on explicit request-validation rejection
@@ -407,7 +391,8 @@ AgentSession (locus-harness src/agent.js)
   |
   +-- provider-neutral runtime events
   +-- native-first tool dispatch (strict fenced-JSON text fallback second)
-  +-- tool execution (sequential; total call cap; cancel-safe batches)
+  +-- tool execution (sequential; cancel-safe batches)
+  +-- ToolBudget (allowance, host renewal, consecutive-error pause)
   +-- session state
   |
 UI

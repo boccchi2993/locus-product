@@ -1,0 +1,151 @@
+# Locus
+
+**每个浏览器标签页，都是一个零成本的 Agent 沙箱。**
+
+[在线体验参考工作台](https://locus-browser-agent-runtime.pages.dev) · [English README](README.md) · [给 AI Agent 的阅读顺序指南](docs/AGENT-READING-GUIDE.zh-CN.md) · [文档总览](docs/README.md) · [Apache-2.0](LICENSE)
+
+别再为海量免费和低客单价用户烧云端容器账单了——也别让你的网页 AI 助手、虚拟伴侣和游戏角色永远困在转瞬即逝的聊天气泡里。
+
+Locus 是一套**免安装、浏览器原生的 Agent 执行沙箱与编排核心**，底层拆分为零框架依赖的纯 ES 模块（`locus-runtime` + `locus-harness`），并附带一个开箱即用的在线参考工作台（`locus-product`）。它无需任何后端沙箱服务器，就能在用户自己的浏览器标签页里提供类 Linux 虚拟文件系统（VFS）、受限 Shell、经过 SHA-256 校验的 Pyodide Python 运行时、有界 HTTP/MCP 客户端以及显式权限审批门禁。
+
+---
+
+## 为什么做 Locus？它解决的两个核心问题
+
+### 1. 为大厂及平台的海量免费 / 低费用户卸载云端沙箱成本
+云端微虚拟机（Firecracker、Docker、托管沙箱）按秒计费，适合高客单价编程 Agent，但在海量免费或低付费 C 端用户面前单位经济模型完全算不过来。Locus 把占日常需求 80% 的轻量执行卸载到用户浏览器：
+- **0 MB 极速路径**：纯 Shell 与 VFS 操作（`ls`、`cat`、`grep`、`sed`，以及直接写入 HTML/SVG/Markdown 作品）**零下载、毫秒级响应**。
+- **按需懒加载 Python**：经过严格 SHA-256 校验的 Pyodide 运行时（内置 `pandas`/`numpy`，并支持离线加载 `python-docx`、`openpyxl`、`pypdf` 等能力包 wheel）仅在真正执行 Python 时才启动。
+- **数据不出本机**：用户上传的文件、挂载的本地目录以及持久化的 `/home/locus` 全部留在本地浏览器配置目录（OPFS + IndexedDB），不经过任何远程执行容器。
+
+### 2. 为初创产品提供零基础设施成本、零用户心智复杂度的嵌入式沙箱层
+如果你正在做一个消费级 AI 产品——比如虚拟恋爱/AI 伴侣、网页互动叙事/AI 游戏、垂直场景轻量工具——为每个免费用户维护云容器会直接拖垮现金流，要求用户下载本地客户端则会劝退转化率。
+
+将 `locus-runtime` + `locus-harness` 以无头（Headless）方式嵌入你的网页应用后：
+- **让 AI 角色真的长出一双手**：虚拟伴侣或游戏 NPC 可以在浏览器本地为你排版一封可下载收藏的信笺、绘制一张 SVG 卡片或舆图、维护一本跨会话持久留存的专属手账——真的留下作品，而不是聊完就散。
+- **对终端用户零心智负担**：模型代理和预置能力由你的宿主应用静默托管，终端用户无需自配 API Key、不见终端黑框、不见安装弹窗（除非你主动开放给高级用户）。
+
+| 维度 | 云端微虚拟机沙箱 | Locus（浏览器原生沙箱） |
+| :--- | :--- | :--- |
+| **单用户算力成本** | 按容器/按秒持续计费 | **$0**（直接运行在用户浏览器标签页） |
+| **冷启动速度** | 拉起容器 + 网络往返 | Shell/VFS **0 MB 瞬时启动**；Python 按需懒加载 |
+| **用户安装门槛** | 无需安装（服务端托管） | **零安装**（主流桌面/移动浏览器打开即用） |
+| **隐私与数据归属** | 文件必须上传至云端容器 | **本地优先**（OPFS / File System Access API 留在设备本地） |
+| **安全边界** | 远程容器隔离 | **显式“模型 vs 宿主”单一边界**（无网络 CSP Python Worker、写操作审批、凭据不进沙箱） |
+| **最佳适用场景** | 重型 Linux 编译、原生二进制、数 GB 任务 | **80% 日常轻执行**：文档/表格/图表、HTML/SVG 留物、受控 HTTP/MCP 任务 |
+
+---
+
+## 参考工作台 vs. 可嵌入无头核心
+
+上面的在线地址（[locus-browser-agent-runtime.pages.dev](https://locus-browser-agent-runtime.pages.dev)）是 **参考工作台（`locus-product`）**——一个自填 API Key 即可现场验货、测试和编写能力包的独立 Web 应用。
+
+在它之下，Locus 已完整拆分为 **4 个独立仓库**，你可以只引入无头核心嵌入自己的产品，完全不需要引入 Vue 或工作台 UI 状态：
+
+| 仓库 | 职责 | 框架/UI 依赖 |
+| :--- | :--- | :--- |
+| **[locus-runtime](https://github.com/boccchi2993/locus-runtime)** | 浏览器执行底座：类 Linux VFS、OPFS/本地目录适配器、受限 Shell、严格 CSP Pyodide Python Worker、正则 Grep Worker、有界 HTTP 与 MCP 客户端 | **无**（纯 ESM + 字符串形式 Worker 资产） |
+| **[locus-harness](https://github.com/boccchi2993/locus-harness)** | Agent 编排引擎：`AgentSession`、原生 SSE 流式（OpenAI Chat / OpenAI Responses / Anthropic Messages）、协议原生回放、审批控制器、能力组合、宿主托管续期与连续 20 轮报错熔断 | **无**（纯 ESM，工具与存储全部依赖注入） |
+| **[locus-product](https://github.com/boccchi2993/locus-product)** *（本仓库）* | 参考工作台：Vue 3 界面、IndexedDB/OPFS 持久化、`.locus` 导入审核弹窗、官方能力目录、Cloudflare Pages `/proxy` 与 `/fetch` 边缘中继 | Vue 3 + Vite + Cloudflare Pages |
+| **[locus-example-capabilities](https://github.com/boccchi2993/locus-example-capabilities)** | 官方示例 `.locus` 能力包（`word-docx`、`excel-openpyxl`、`pdf-tools`、`charts`、`deepseek-web`、`capability-authoring`）+ 纯 Python `locus_capability_sdk` + 公开 `catalog.json` | 纯 Python / `.locus` ZIP 包 |
+
+---
+
+## 当前已落地能力
+
+- **全链路原生 SSE 流式输出与即时中止**：支持 OpenAI Chat Completions、OpenAI Responses 与 Anthropic Messages 的正文、推理与工具调用增量流式渲染，经 Cloudflare Pages Functions（`/proxy`）无缓冲透传，支持随时 Stop 保留已生成内容。
+- **一键官方能力目录**：内置官方 Release 目录，支持 SHA-256 校验与显式人工确认导入，开箱即可安装 Word 文档、Excel 表格、PDF 提取、SVG 图表、DeepSeek 网页检索与能力自构建工具。
+- **浏览器内自构建能力（Self-Hosting）**：安装 `capability-authoring` 后，直接用自然语言让 Locus 在浏览器里设计、测试并打包全新的 `.locus` 能力包，再经由同一套显式人工导入确认关口启用。
+- **宿主可控的工具轮次续期与熔断**：任务默认提供 128 轮业务工具调用；只要过去 10 轮没有全部报错，模型可通过宿主侧内置工具 `renew_tool_budget` 申请 `+64` 轮续期（支持在设置中开启次数封顶）；若连续 20 轮全部报错，Harness 自动强制暂停交还用户。
+- **克制、可验证的安全与权限边界**：
+  - **单一诚实安全边界**（见 [DECISIONS.md D1](docs/DECISIONS.md#d1)）：只守住“模型可控内容 vs 宿主代码”一条边界，不靠概念幻觉虚构层间隔离。
+  - **无网络 Python 沙箱**：不可信 Python 代码运行在严格 CSP `srcdoc` Worker（`connect-src 'none'`）中，以请求计数器做对抗证明。
+  - **凭据永不进沙箱**：API Key 与 MCP Token 留在宿主侧，永远不进入 VFS、Pyodide 内存、工具输出与对话历史；仅在请求匹配绑定域名前缀时由宿主在出站瞬间注入。
+  - **外部服务即独立能力包**：如只读 GitHub MCP 等外部连接完全作为可独立装卸的 `.locus` 能力包交付，产品核心不写任何特例代码。
+
+---
+
+## 60 秒体验在线参考工作台
+
+1. 打开 **[locus-browser-agent-runtime.pages.dev](https://locus-browser-agent-runtime.pages.dev)**。
+2. 点击 **Settings**，选择常用厂商预设（DeepSeek / OpenAI / Anthropic / 自定义），填入 API Key 并直接在首屏点击 **Test connection** 测试连通。
+3. 在首页直接点选场景启动卡片（Word 文档、Excel 表格或 SVG 图表），或在 Settings 中打开 **Official Capabilities** 目录；在导入确认弹窗中审查包摘要并确认安装。
+4. 发送任务，实时观看流式工具调用过程，完成后在 **Artifacts** 面板下载生成的真实文件；也可以点击 **+** 上传本地文件或挂载本地文件夹。
+
+---
+
+## 无头嵌入你自己的 Web 应用
+
+如果你只需要在自己的前端产品里挂载浏览器沙箱（不引入 Vue，也不带参考工作台界面）：
+
+```js
+import { createRuntime, createWorkspace, createMemoryWorkspace } from 'locus-runtime';
+import { OPFSWorkspace } from 'locus-runtime/workspace';
+import { PY_WORKER_SOURCE, GREP_WORKER_SOURCE } from 'locus-runtime/worker-assets';
+
+const runtime = await createRuntime({
+  workerAssets: {
+    pyWorkerSource: PY_WORKER_SOURCE,
+    grepWorkerSource: GREP_WORKER_SOURCE,
+  },
+});
+
+const session = runtime.createSession();
+const vfs = createWorkspace();
+
+// 为每个用户或角色挂载持久化 OPFS 书桌，外加内存产物区
+const root = await navigator.storage.getDirectory();
+const deskDir = await root.getDirectoryHandle('agent-desk', { create: true });
+vfs.mount('/home/locus', new OPFSWorkspace(deskDir, { name: 'desk' }), 'read-write');
+vfs.mount('/mnt/download', createMemoryWorkspace({ name: 'artifacts' }), 'read-write');
+
+// 0 MB 瞬时执行 Shell（完全不触发 Pyodide 下载）
+const out = await session.execute({
+  kind: 'shell',
+  input: 'echo "# 留给你的信" > /mnt/download/letter.md && ls /mnt/download',
+  context: { filesystem: vfs },
+});
+```
+
+再按需接入 **[locus-harness](https://github.com/boccchi2993/locus-harness)** 的 `createAgentSession` 与 `createModelClient`，即可直接复用你应用原有的模型代理，把结构化事件流转译为你自己的产品交互。
+
+---
+
+## 文档与阅读顺序
+
+- **你是来读这个仓库的 AI Agent 吗？** 请直接先读 **[docs/AGENT-READING-GUIDE.zh-CN.md](docs/AGENT-READING-GUIDE.zh-CN.md)**（英文原版：[docs/AGENT-READING-GUIDE.md](docs/AGENT-READING-GUIDE.md)），里面写明了按任务分流的精确阅读顺序、权威优先级和不可触碰的架构红线。
+- **人类开发者与贡献者**：浏览精简后的 **[文档总览 (docs/README.md)](docs/README.md)**，或直达核心文档：
+  - [架构总览 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
+  - [安全与权限模型 (SECURITY-MODEL.md)](docs/SECURITY-MODEL.md)
+  - [架构决定记录 (DECISIONS.md)](docs/DECISIONS.md)（`D1`–`D15+` 唯一权威源）
+  - [能力安装与 `.locus` 格式 (CAPABILITY-INSTALL.md)](docs/CAPABILITY-INSTALL.md)
+  - [能力编写与自构建 (CAPABILITY-AUTHORING.md)](docs/CAPABILITY-AUTHORING.md)
+  - [模型协议与流式输出 (MODEL-PROTOCOL.md)](docs/MODEL-PROTOCOL.md)
+  - [有界网络运行时 (NETWORK-RUNTIME.md)](docs/NETWORK-RUNTIME.md)
+  - [测试哲学与浏览器门禁 (TESTING.md)](docs/TESTING.md)
+  - [公开路线图 (ROADMAP.md)](docs/ROADMAP.md)
+
+---
+
+## 本地开发
+
+需要 **Node.js 22+**；运行浏览器门禁需要本机安装 Chrome/Chromium。
+
+```bash
+npm ci
+npm run build                  # 测试前必须先构建（部分门禁检查 dist/ 产物）
+npm test                       # Node 单元测试套件
+node tests/run-browser-gates.cjs
+```
+
+启动本地 Cloudflare Pages 预览（含 `/proxy` 与 `/fetch` Functions）：
+
+```bash
+npm run dev
+```
+
+---
+
+## 许可证
+
+Apache-2.0 — 详见 [LICENSE](LICENSE)。
