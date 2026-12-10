@@ -568,31 +568,37 @@ import { credentialSendLine } from '../ui/credential-format.js';
 import CredentialConnectPanel from './CredentialConnectPanel.vue';
 import OfficialCapabilityCatalog from './OfficialCapabilityCatalog.vue';
 import { MODEL_PRESETS, modelProviderPreset } from '../ui/model-presets.js';
+import { createCredentialIdentity, getProviderAdapter } from '../product/harness-api.js';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 const advancedEl = ref(null);
 const customProviderSelected = ref(false);
 const selectedProvider = computed(() => customProviderSelected.value ? 'custom' : modelProviderPreset(store.settings));
 
-function normalizedApiBase(value) {
-  return String(value || '').trim().replace(/\/+$/, '');
+function modelIdentityForSettings(settings) {
+  const apiBase = String(settings.apiBase || '').trim() || MODEL_PRESETS.deepseek.apiBase;
+  const model = String(settings.model || '').trim() || MODEL_PRESETS.deepseek.model;
+  const requestedDialect = settings.dialect || 'auto';
+  const adapter = getProviderAdapter({ dialect: requestedDialect, apiBase });
+  const credential = createCredentialIdentity({
+    provider: adapter.providerFamily || adapter.dialect,
+    adapterId: adapter.adapterId || adapter.dialect,
+    dialect: adapter.dialect,
+    apiBase,
+  });
+  return { ...credential, model };
 }
 
 function selectedPresetChangesModelIdentity(current, preset) {
-  const defaultApiBase = MODEL_PRESETS.deepseek.apiBase;
-  const currentApiBase = normalizedApiBase(current.apiBase) || normalizedApiBase(defaultApiBase);
-  const nextApiBase = normalizedApiBase(preset.apiBase);
-  const currentDialect = current.dialect || 'auto';
-  // `auto` on the same known preset endpoint resolves to that preset's
-  // protocol, so choosing it again does not change the effective identity.
-  const effectiveCurrentDialect = currentDialect === 'auto' && currentApiBase === nextApiBase
-    ? preset.dialect
-    : currentDialect;
-  const currentModel = String(current.model || '').trim();
-  const nextModel = String(preset.model || '').trim();
-  return currentApiBase !== nextApiBase
-    || effectiveCurrentDialect !== preset.dialect
-    || currentModel !== nextModel;
+  try {
+    const currentIdentity = modelIdentityForSettings(current);
+    const presetIdentity = modelIdentityForSettings(preset);
+    return ['provider', 'adapterId', 'dialect', 'endpointIdentity', 'model']
+      .some((key) => currentIdentity[key] !== presetIdentity[key]);
+  } catch {
+    // An invalid custom endpoint cannot be proven equivalent to the preset.
+    return true;
+  }
 }
 
 async function selectProvider(event) {

@@ -26,12 +26,15 @@ const REQUIRE_NUMERIC_EXIT_CODES = process.env.P2_REQUIRE_NUMERIC_EXIT_CODES ===
 function readFormalGitPin(packageName) {
   const manifest = require('../package.json');
   const lock = require('../package-lock.json');
+  const installedLock = require('../node_modules/.package-lock.json');
   const declared = manifest.dependencies?.[packageName] || '';
   const resolved = lock.packages?.['node_modules/' + packageName]?.resolved || '';
+  const installed = installedLock.packages?.['node_modules/' + packageName]?.resolved || '';
   const declaredPin = declared.split('#').at(-1) || '';
   const resolvedPin = resolved.split('#').at(-1) || '';
-  if (!declaredPin || declaredPin !== resolvedPin) {
-    throw new Error('blocked: ' + packageName + ' package.json and package-lock.json pins do not match');
+  const installedPin = installed.split('#').at(-1) || '';
+  if (!declaredPin || declaredPin !== resolvedPin || declaredPin !== installedPin) {
+    throw new Error('blocked: ' + packageName + ' manifest, lockfile, and installed package pins do not match');
   }
   return declaredPin;
 }
@@ -192,8 +195,10 @@ async function main() {
         }
         console.log('# compatibility: Runtime pin ' + RUNTIME_PIN
           + ' does not expose a numeric exit code for ' + id + '; exact-code assertions are unavailable');
-        check(id + ' runs through the real tool path without inventing an exit code',
-          state?.hasResult === true && state.exitCode == null && state.displayedExit == null,
+        check(id + ' compatibility card is failed, visible, and never a green check (numeric code unsupported by this pin)',
+          state?.hasResult === true && state.success === false && state.state === 'failed'
+            && state.exitCode == null && state.displayedExit == null
+            && state.failedMark && !state.greenMark && state.failedHeader === 'failed',
           JSON.stringify(state));
         return;
       }

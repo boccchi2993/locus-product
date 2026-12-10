@@ -77,6 +77,18 @@ async function run() {
         base: ANTHROPIC_BASE, dialect: 'anthropic', model: ANTHROPIC_MODEL,
         cap: 1234, expectedSetting: 1234, expectedWire: 1234,
       },
+      {
+        id: 'canonical-same-endpoint-preserves-manual-cap',
+        base: 'https://API.ANTHROPIC.COM:443/', dialect: 'anthropic', model: ANTHROPIC_MODEL,
+        cap: 2345, expectedSetting: 2345, expectedWire: 2345,
+      },
+      {
+        id: 'blank-model-uses-effective-default-identity',
+        preset: 'deepseek', base: 'https://api.deepseek.com/anthropic', dialect: 'auto', model: '',
+        cap: 3456, expectedSetting: 3456, expectedWire: 3456,
+        expectedBase: 'https://api.deepseek.com/anthropic', expectedDialect: 'anthropic',
+        expectedModel: 'deepseek-flash', expectedUrl: 'https://api.deepseek.com/anthropic/v1/messages',
+      },
     ];
 
     for (const scenario of scenarios) {
@@ -96,7 +108,7 @@ async function run() {
         await new Promise(resolve => setTimeout(resolve, 0));
         const provider = document.querySelector('#set-provider');
         if (!provider) throw new Error('Settings provider select is not mounted');
-        provider.value = 'anthropic';
+        provider.value = ${literal(scenario.preset || 'anthropic')};
         provider.dispatchEvent(new Event('change', { bubbles: true }));
         await new Promise(resolve => setTimeout(resolve, 0));
         s.apiKey = 'TEST-ONLY-MODEL-IDENTITY';
@@ -106,9 +118,13 @@ async function run() {
         return { apiBase: s.apiBase, dialect: s.dialect, model: s.model, maxTokens: s.maxTokens };
       })()`);
 
-      check(scenario.id + ' selects the Anthropic preset identity',
-        selection?.apiBase === ANTHROPIC_BASE && selection?.dialect === 'anthropic'
-          && selection?.model === ANTHROPIC_MODEL, JSON.stringify(selection));
+      const expectedBase = scenario.expectedBase || ANTHROPIC_BASE;
+      const expectedDialect = scenario.expectedDialect || 'anthropic';
+      const expectedModel = scenario.expectedModel || ANTHROPIC_MODEL;
+      const expectedUrl = scenario.expectedUrl || (ANTHROPIC_BASE + '/v1/messages');
+      check(scenario.id + ' selects the expected preset identity',
+        selection?.apiBase === expectedBase && selection?.dialect === expectedDialect
+          && selection?.model === expectedModel, JSON.stringify(selection));
       check(scenario.id + ' retains or clears the setting only for the full identity tuple',
         selection?.maxTokens === scenario.expectedSetting,
         JSON.stringify({ expected: scenario.expectedSetting, actual: selection?.maxTokens }));
@@ -126,13 +142,13 @@ async function run() {
 
       const wire = await evaluate(cdp, `(() => {
         const call = window.__locusWire.calls.at(-1);
-        return { url: call?.url, maxTokens: call?.body?.max_tokens,
+        return { url: call?.url, model: call?.body?.model, maxTokens: call?.body?.max_tokens,
           ownsMaxTokens: Object.prototype.hasOwnProperty.call(call?.body || {}, 'max_tokens') };
       })()`);
-      check(scenario.id + ' actual browser request uses Anthropic endpoint and expected max_tokens',
-        wire?.url === ANTHROPIC_BASE + '/v1/messages'
+      check(scenario.id + ' actual browser request uses expected endpoint, model, and max_tokens',
+        wire?.url === expectedUrl && wire?.model === expectedModel
           && wire?.ownsMaxTokens === true && wire?.maxTokens === scenario.expectedWire,
-        JSON.stringify({ expected: scenario.expectedWire, wire }));
+        JSON.stringify({ expectedUrl, expectedModel, expectedMaxTokens: scenario.expectedWire, wire }));
     }
 
     check('settings model-identity browser run had no unhandled errors',
