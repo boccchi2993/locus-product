@@ -10,8 +10,9 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const {
-  closeChrome, connectToTarget, launchChrome, waitForCdp,
-  waitForPageTarget, waitForRuntimeCondition,
+  allocateFreePort, closeChrome, closeManagedProcess, connectToTarget,
+  isProcessAlive, launchChrome, launchManagedProcess, startServiceWithRetry,
+  waitForCdp, waitForHttp, waitForPageTarget, waitForRuntimeCondition,
 } = require('./helpers/chrome.cjs');
 const { loadPythonManifest } = require('./helpers/python-manifest.cjs');
 const {
@@ -19,6 +20,7 @@ const {
 } = require('./helpers/m3c-python-servers.cjs');
 
 const ROOT = path.join(__dirname, '..');
+const VITE_CLI = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
 const RUNTIME_CANDIDATE_SHA = '975baba6943d1a3fbe0097658b2925fa3f154b1e';
 function verifyRuntimeCandidate() {
   const entry = require.resolve('locus-runtime');
@@ -39,8 +41,35 @@ function verifyRuntimeCandidate() {
 const RUNTIME_CANDIDATE_SOURCE = verifyRuntimeCandidate();
 console.log('# verified Runtime candidate ' + RUNTIME_CANDIDATE_SHA + ' (' + RUNTIME_CANDIDATE_SOURCE + ')');
 const { base: PYODIDE_CDN, manifest: PY_MANIFEST } = loadPythonManifest();
-const APP_ROOT = process.env.E2E_APP_URL || 'http://127.0.0.1:4173/';
-const APP_URL = APP_ROOT.replace(/\/$/, '') + '/?e2e=1&wire=1';
+
+async function buildAndStartPreview() {
+  const build = spawnSync(process.execPath, [VITE_CLI, 'build'], { cwd: ROOT, encoding: 'utf8' });
+  if (build.status !== 0) {
+    throw new Error('candidate Runtime Product build failed (exit ' + build.status + '): '
+      + String(build.stderr || build.stdout || '').slice(-800));
+  }
+  console.log('# built the Product bundle while the verified candidate Runtime is installed');
+  const bound = await startServiceWithRetry(async (port) => {
+    const child = launchManagedProcess(process.execPath, [
+      VITE_CLI, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort',
+    ], { cwd: ROOT, port, label: 'candidate Runtime exit-card Vite preview' });
+    try {
+      await waitForHttp('http://127.0.0.1:' + port + '/', { process: child, timeoutMs: 20000 });
+    } catch (error) {
+      const raced = !isProcessAlive(child)
+        && /EADDRINUSE|address already in use/.test(child.stderrTail + '\n' + child.stdoutTail);
+      await closeManagedProcess(child);
+      if (raced) {
+        const bindError = new Error('candidate exit-card preview could not bind port ' + port);
+        bindError.code = 'EADDRINUSE';
+        throw bindError;
+      }
+      throw error;
+    }
+    return child;
+  }, await allocateFreePort());
+  return { handle: bound.handle, appUrl: 'http://127.0.0.1:' + bound.port + '/?e2e=1&wire=1' };
+}
 
 function literal(value) { return JSON.stringify(value); }
 
@@ -69,12 +98,14 @@ async function main() {
   let cdp = null;
   let profileDir = null;
   let assetServer = null;
+  let preview = null;
   const check = (name, condition, detail) => {
     if (condition) { passed++; console.log('PASS ' + name); }
     else { failed++; console.log('FAIL ' + name + (detail ? ' | ' + String(detail).slice(0, 500) : '')); }
   };
 
   try {
+    preview = await buildAndStartPreview();
     const assets = await loadPinnedAssets(ROOT, PYODIDE_CDN, PY_MANIFEST);
     const missing = PY_MANIFEST.filter((entry) => !assets.bytes.has(entry.name)).map((entry) => entry.name);
     if (missing.length) throw new Error('Pinned Python assets unavailable; missing ' + JSON.stringify(missing));
@@ -83,14 +114,14 @@ async function main() {
     for (const [name, bytes] of assets.bytes) assetServer.bytes.set(name, bytes);
 
     profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'locus-runtime-exit-cards-'));
-    chrome = await launchChrome(APP_URL, {
+    chrome = await launchChrome(preview.appUrl, {
       chromePath: process.env.CHROME,
       label: 'candidate Runtime exit-card Chrome',
       profileDir,
       extraArgs: ['--window-size=1440,900'],
     });
     await waitForCdp(chrome);
-    let target = await waitForPageTarget(chrome, APP_URL, { timeoutMs: 15000 });
+    let target = await waitForPageTarget(chrome, preview.appUrl, { timeoutMs: 15000 });
     cdp = await connectToTarget(target);
     await waitForRuntimeCondition(cdp,
       '!!(window.__locus && window.__locusWire && document.querySelector(".app-shell"))',
@@ -171,6 +202,7 @@ async function main() {
     if (chrome) await closeChrome(chrome);
     if (profileDir) { try { await fs.rm(profileDir, { recursive: true, force: true }); } catch (e) {} }
     if (assetServer) await assetServer.close();
+    if (preview?.handle) await closeManagedProcess(preview.handle);
   }
 }
 
