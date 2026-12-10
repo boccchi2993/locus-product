@@ -2,9 +2,9 @@
 
 **每个浏览器标签页，都是一个零成本的 Agent 沙箱。**
 
-[在线体验参考工作台](https://locus-browser-agent-runtime.pages.dev) · [English README](README.md) · [给 AI Agent 的阅读顺序指南](docs/AGENT-READING-GUIDE.zh-CN.md) · [文档总览](docs/README.md) · [Apache-2.0](LICENSE)
+[在线体验参考工作台](https://locus-browser-agent-runtime.pages.dev) · [English README](README.md) · [给 AI Agent：完整技术简报与阅读指南](docs/AGENT-READING-GUIDE.zh-CN.md) · [文档总览](docs/README.md) · [Apache-2.0](LICENSE)
 
-别再为海量免费和低客单价用户烧云端容器账单了——也别让你的网页 AI 助手、虚拟伴侣和游戏角色永远困在转瞬即逝的聊天气泡里。
+别再为海量免费和低客单价用户烧云端容器账单了——也别让你的网页 AI 助手、虚拟伴侣和游戏角色只能干巴巴地吐文字气泡。
 
 Locus 是一套**免安装、浏览器原生的 Agent 执行沙箱与编排核心**，底层拆分为零框架依赖的纯 ES 模块（`locus-runtime` + `locus-harness`），并附带一个开箱即用的在线参考工作台（`locus-product`）。它无需任何后端沙箱服务器，就能在用户自己的浏览器标签页里提供类 Linux 虚拟文件系统（VFS）、受限 Shell、经过 SHA-256 校验的 Pyodide Python 运行时、有界 HTTP/MCP 客户端以及显式权限审批门禁。
 
@@ -19,10 +19,10 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行沙箱与编排核�
 - **数据不出本机**：用户上传的文件、挂载的本地目录以及持久化的 `/home/locus` 全部留在本地浏览器配置目录（OPFS + IndexedDB），不经过任何远程执行容器。
 
 ### 2. 为初创产品提供零基础设施成本、零用户心智复杂度的嵌入式沙箱层
-如果你正在做一个消费级 AI 产品——比如虚拟恋爱/AI 伴侣、网页互动叙事/AI 游戏、垂直场景轻量工具——为每个免费用户维护云容器会直接拖垮现金流，要求用户下载本地客户端则会劝退转化率。
+如果你正在做一个消费级 AI 产品——比如虚拟恋爱/AI 伴侣、网页互动叙事/AI 游戏、垂直场景轻量工具——把聊天上下文存在云端并不贵，但纯文本气泡天生造不出真实可交付的文件；一旦你想让角色交付真东西，给每个免费用户挂云容器会拖垮现金流，要求用户下载本地客户端又会劝退转化率。
 
 将 `locus-runtime` + `locus-harness` 以无头（Headless）方式嵌入你的网页应用后：
-- **让 AI 角色真的长出一双手**：虚拟伴侣或游戏 NPC 可以在浏览器本地为你排版一封可下载收藏的信笺、绘制一张 SVG 卡片或舆图、维护一本跨会话持久留存的专属手账——真的留下作品，而不是聊完就散。
+- **让 AI 角色真的长出一双手**：虚拟伴侣或游戏 NPC 不止能陪聊，还能在浏览器本地为你排版一封可下载收藏的情书（`.docx` 或独立排版 HTML）、用 Python 写一段真能播放的 MIDI 小音乐（`.mid`）、绘制一张定制 SVG 卡片或舆图、维护结构化本地手账——交付真正的文件作品，而不止停留在纯文字回复。
 - **对终端用户零心智负担**：模型代理和预置能力由你的宿主应用静默托管，终端用户无需自配 API Key、不见终端黑框、不见安装弹窗（除非你主动开放给高级用户）。
 
 | 维度 | 云端微虚拟机沙箱 | Locus（浏览器原生沙箱） |
@@ -32,7 +32,7 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行沙箱与编排核�
 | **用户安装门槛** | 无需安装（服务端托管） | **零安装**（主流桌面/移动浏览器打开即用） |
 | **隐私与数据归属** | 文件必须上传至云端容器 | **本地优先**（OPFS / File System Access API 留在设备本地） |
 | **安全边界** | 远程容器隔离 | **显式“模型 vs 宿主”单一边界**（无网络 CSP Python Worker、写操作审批、凭据不进沙箱） |
-| **最佳适用场景** | 重型 Linux 编译、原生二进制、数 GB 任务 | **80% 日常轻执行**：文档/表格/图表、HTML/SVG 留物、受控 HTTP/MCP 任务 |
+| **最佳适用场景** | 重型 Linux 编译、原生二进制、数 GB 任务 | **80% 日常轻执行**：文档/表格/图表、HTML/SVG/MIDI 留物、受控 HTTP/MCP 任务 |
 
 ---
 
@@ -113,7 +113,7 @@ const out = await session.execute({
 
 ## 文档与阅读顺序
 
-- **你是来读这个仓库的 AI Agent 吗？** 请直接先读 **[docs/AGENT-READING-GUIDE.zh-CN.md](docs/AGENT-READING-GUIDE.zh-CN.md)**（英文原版：[docs/AGENT-READING-GUIDE.md](docs/AGENT-READING-GUIDE.md)），里面写明了按任务分流的精确阅读顺序、权威优先级和不可触碰的架构红线。
+- **你是来读这个仓库的 AI Agent 吗？** 请直接先读 **[docs/AGENT-READING-GUIDE.zh-CN.md](docs/AGENT-READING-GUIDE.zh-CN.md)**（英文原版：[docs/AGENT-READING-GUIDE.md](docs/AGENT-READING-GUIDE.md)），里面包含完整的深度技术简报、设计逻辑、高杠杆场景、按任务分流的阅读顺序与锁定红线。
 - **人类开发者与贡献者**：浏览精简后的 **[文档总览 (docs/README.md)](docs/README.md)**，或直达核心文档：
   - [架构总览 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
   - [安全与权限模型 (SECURITY-MODEL.md)](docs/SECURITY-MODEL.md)

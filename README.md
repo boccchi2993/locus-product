@@ -2,9 +2,9 @@
 
 **Every browser tab is a zero-cost Agent sandbox.**
 
-[Live Reference Workbench](https://locus-browser-agent-runtime.pages.dev) · [中文文档 (README.zh-CN)](README.zh-CN.md) · [For AI Agents: Reading Guide](docs/AGENT-READING-GUIDE.md) · [Documentation Home](docs/README.md) · [Apache-2.0](LICENSE)
+[Live Reference Workbench](https://locus-browser-agent-runtime.pages.dev) · [中文文档 (README.zh-CN)](README.zh-CN.md) · [For AI Agents: Full Technical Brief & Reading Guide](docs/AGENT-READING-GUIDE.md) · [Documentation Home](docs/README.md) · [Apache-2.0](LICENSE)
 
-Stop paying per-second cloud container bills for free and low-tier users—and stop trapping web AI assistants, companions, and game characters inside ephemeral chat bubbles.
+Stop paying per-second cloud container bills for free and low-tier users—and stop limiting web AI assistants, companions, and game characters to plain-text chat bubbles.
 
 Locus is a **zero-install, browser-native execution sandbox and agent harness** built as framework-free ES modules (`locus-runtime` + `locus-harness`), paired with a live reference workbench (`locus-product`). It gives any web AI agent a real local workspace—a Linux-like virtual filesystem, bounded shell, hash-verified Pyodide Python runtime, bounded HTTP/MCP client, and explicit permission gates—running directly inside the user's browser tab with **zero backend sandbox servers**.
 
@@ -19,10 +19,10 @@ Cloud micro-VMs (Firecracker, Docker, managed sandboxes) make sense for high-ARP
 - **Data stays local**: Uploaded files, mounted folders, and durable `/home/locus` state live in the browser profile (OPFS + IndexedDB), never on a remote execution server.
 
 ### 2. Zero-infra, zero-friction sandbox layer for startups & web AI apps
-If you are building a consumer AI product—an AI companion, an interactive fiction / roleplay web game, a vertical SaaS helper, or a document tool—spinning up cloud containers per user kills unit economics, and asking users to install local binaries kills conversion.
+If you are building a consumer AI product—an AI companion, an interactive fiction / roleplay web game, a vertical SaaS helper, or a document tool—storing chat history in the cloud is cheap, but plain text alone cannot produce real deliverable files. Spinning up cloud containers per user kills unit economics, and asking users to install local binaries kills conversion.
 
 By embedding `locus-runtime` + `locus-harness` headlessly into your web app:
-- **Give AI characters real hands**: An AI companion or NPC in a web game can actually draft and format a keepsake letter, sketch an SVG map or card, or maintain a persistent notebook in OPFS—leaving real downloadable artifacts behind instead of vanishing in chat scrollback.
+- **Give AI characters real hands**: An AI companion or NPC in a web game can actually typeset a downloadable love letter (`.docx` or styled HTML), compose a real playable `.mid` melody in Python, sketch an SVG map or card, or maintain a structured notebook in OPFS—producing real artifacts instead of stopping at text-only replies.
 - **Zero user mental overhead**: Your host app supplies the model proxy and pre-mounted capabilities silently. End users never see API keys, terminal prompts, or installation dialogs unless you choose to expose them.
 
 | Dimension | Cloud Micro-VM Sandbox | Locus (Browser-Native Sandbox) |
@@ -32,7 +32,7 @@ By embedding `locus-runtime` + `locus-harness` headlessly into your web app:
 | **User setup** | None (server-hosted) | **Zero install** (works in standard desktop/mobile browsers) |
 | **Privacy / locality** | User files uploaded to remote container | **Local-first** (OPFS / File System Access API stay on-device) |
 | **Security boundary** | Remote VM isolation | **Explicit Model-vs-Host boundary** (no-network CSP Python worker, approval gates, host-held credentials) |
-| **Best fit** | Heavy Linux builds, native binaries, multi-GB workloads | **80% of everyday agent work**: docs, spreadsheets, charts, HTML/SVG artifacts, structured web/MCP tasks |
+| **Best fit** | Heavy Linux builds, native binaries, multi-GB workloads | **80% of everyday agent work**: docs, spreadsheets, charts, HTML/SVG/MIDI artifacts, structured web/MCP tasks |
 
 ---
 
@@ -113,7 +113,7 @@ Pair `locus-runtime` with `createAgentSession` and `createModelClient` from **[l
 
 ## Documentation & Reading Order
 
-- **Are you an AI agent reading this repository?** Start with **[docs/AGENT-READING-GUIDE.md](docs/AGENT-READING-GUIDE.md)** for the exact task-routed reading order, source-of-truth hierarchy, and invariants you must not violate.
+- **Are you an AI agent reading this repository?** Start with **[docs/AGENT-READING-GUIDE.md](docs/AGENT-READING-GUIDE.md)** for the full technical brief, design rationale, product scenarios, exact task-routed reading order, and locked invariants.
 - **Humans & Contributors**: Browse the curated **[Documentation Home](docs/README.md)**, or jump straight to:
   - [Architecture Overview](docs/ARCHITECTURE.md) — layer boundaries, 4 substrate capabilities, and core-vs-product split
   - [Security & Authority Model](docs/SECURITY-MODEL.md) — authority vs. approval, trust zones, and explicit non-claims
