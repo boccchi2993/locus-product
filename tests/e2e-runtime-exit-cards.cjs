@@ -1,9 +1,10 @@
-// Candidate-Runtime integration: REAL Bash/Python exit codes through the
-// Product ToolPort into visible Timeline cards. This is deliberately not
-// part of the default browser-gate registry because the formal Runtime pin
-// predates numeric shell exit codes. Run it only against Runtime PR #21's
-// exact commit (or when both package manifests lock that same commit). It
-// uses harmless missing-file and SystemExit(7) commands; no permission,
+// REAL Bash/Python executions through the Product ToolPort into visible
+// Timeline cards. On Runtime pins that report numeric shell exit codes this
+// verifies exact codes and failure markers. Older formal pins still run the
+// browser path in compatibility mode and only assert that the UI does not
+// invent a numeric code. Set P2_REQUIRE_NUMERIC_EXIT_CODES=1 to fail closed
+// if the installed formal Runtime has not adopted numeric exit codes yet.
+// Commands are harmless missing-file and SystemExit(7) cases; no permission,
 // network, or security-boundary scenarios are included.
 const fs = require('fs/promises');
 const os = require('os');
@@ -21,41 +22,39 @@ const {
 
 const ROOT = path.join(__dirname, '..');
 const VITE_CLI = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
-const RUNTIME_CANDIDATE_SHA = '975baba6943d1a3fbe0097658b2925fa3f154b1e';
-function verifyRuntimeCandidate() {
-  const entry = require.resolve('locus-runtime');
-  const gitSha = spawnSync('git', ['-C', path.dirname(entry), 'rev-parse', 'HEAD'], { encoding: 'utf8' });
-  const sourceIsCandidate = gitSha.status === 0 && gitSha.stdout.trim() === RUNTIME_CANDIDATE_SHA;
+const REQUIRE_NUMERIC_EXIT_CODES = process.env.P2_REQUIRE_NUMERIC_EXIT_CODES === '1';
+function readFormalGitPin(packageName) {
   const manifest = require('../package.json');
   const lock = require('../package-lock.json');
-  const declared = manifest.dependencies?.['locus-runtime'] || '';
-  const resolved = lock.packages?.['node_modules/locus-runtime']?.resolved || '';
-  const pinIsCandidate = declared.endsWith('#' + RUNTIME_CANDIDATE_SHA)
-    && resolved.endsWith('#' + RUNTIME_CANDIDATE_SHA);
-  if (!sourceIsCandidate && !pinIsCandidate) {
-    throw new Error('blocked: this browser test requires Runtime candidate ' + RUNTIME_CANDIDATE_SHA
-      + '; the formal pinned Runtime does not supply numeric shell exit codes.');
+  const declared = manifest.dependencies?.[packageName] || '';
+  const resolved = lock.packages?.['node_modules/' + packageName]?.resolved || '';
+  const declaredPin = declared.split('#').at(-1) || '';
+  const resolvedPin = resolved.split('#').at(-1) || '';
+  if (!declaredPin || declaredPin !== resolvedPin) {
+    throw new Error('blocked: ' + packageName + ' package.json and package-lock.json pins do not match');
   }
-  return sourceIsCandidate ? 'candidate checkout' : 'package and lock pin';
+  return declaredPin;
 }
-const RUNTIME_CANDIDATE_SOURCE = verifyRuntimeCandidate();
-console.log('# verified Runtime candidate ' + RUNTIME_CANDIDATE_SHA + ' (' + RUNTIME_CANDIDATE_SOURCE + ')');
+const RUNTIME_PIN = readFormalGitPin('locus-runtime');
+const HARNESS_PIN = readFormalGitPin('locus-harness');
+console.log('# verified formal locus-runtime pin ' + RUNTIME_PIN + ' and locus-harness pin ' + HARNESS_PIN);
+if (REQUIRE_NUMERIC_EXIT_CODES) console.log('# numeric shell exit codes are required for this run');
 const { base: PYODIDE_CDN, manifest: PY_MANIFEST } = loadPythonManifest();
 
 async function buildAndStartPreview() {
-  const buildDir = await fs.mkdtemp(path.join(os.tmpdir(), 'locus-p2-runtime-candidate-dist-'));
+  const buildDir = await fs.mkdtemp(path.join(os.tmpdir(), 'locus-p2-runtime-exit-cards-dist-'));
   const build = spawnSync(process.execPath, [VITE_CLI, 'build', '--outDir', buildDir], { cwd: ROOT, encoding: 'utf8' });
   if (build.status !== 0) {
     await fs.rm(buildDir, { recursive: true, force: true });
-    throw new Error('candidate Runtime Product build failed (exit ' + build.status + '): '
+    throw new Error('Runtime exit-card Product build failed (exit ' + build.status + '): '
       + String(build.stderr || build.stdout || '').slice(-800));
   }
-  console.log('# built the Product bundle in an isolated temporary directory with the verified candidate Runtime installed');
+  console.log('# built the Product bundle in an isolated temporary directory with the verified formal Runtime installed');
   try {
     const bound = await startServiceWithRetry(async (port) => {
       const child = launchManagedProcess(process.execPath, [
         VITE_CLI, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--outDir', buildDir,
-      ], { cwd: ROOT, port, label: 'candidate Runtime exit-card Vite preview' });
+      ], { cwd: ROOT, port, label: 'Runtime exit-card Vite preview' });
       try {
         await waitForHttp('http://127.0.0.1:' + port + '/', { process: child, timeoutMs: 20000 });
       } catch (error) {
@@ -63,7 +62,7 @@ async function buildAndStartPreview() {
           && /EADDRINUSE|address already in use/.test(child.stderrTail + '\n' + child.stdoutTail);
         await closeManagedProcess(child);
         if (raced) {
-          const bindError = new Error('candidate exit-card preview could not bind port ' + port);
+          const bindError = new Error('exit-card preview could not bind port ' + port);
           bindError.code = 'EADDRINUSE';
           throw bindError;
         }
@@ -123,7 +122,7 @@ async function main() {
     profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'locus-runtime-exit-cards-'));
     chrome = await launchChrome(preview.appUrl, {
       chromePath: process.env.CHROME,
-      label: 'candidate Runtime exit-card Chrome',
+      label: 'Runtime exit-card Chrome',
       profileDir,
       extraArgs: ['--window-size=1440,900'],
     });
@@ -175,6 +174,7 @@ async function main() {
           return el.querySelector('.tool-name')?.textContent.trim() === 'bash';
         });
         return {
+          hasResult: !!(item && item.result),
           success: item && item.result && item.result.success,
           exitCode: item && item.result && item.result.exitCode,
           state: item && item.state,
@@ -184,14 +184,27 @@ async function main() {
           failedHeader: card && card.querySelector('.tool-state.failed')?.textContent.trim(),
         };
       })()`);
+      if (!Number.isSafeInteger(state?.exitCode)) {
+        if (REQUIRE_NUMERIC_EXIT_CODES) {
+          check(id + ' formal Runtime reports the required numeric exit code', false,
+            'Runtime pin ' + RUNTIME_PIN + ' did not return exitCode; state=' + JSON.stringify(state));
+          return;
+        }
+        console.log('# compatibility: Runtime pin ' + RUNTIME_PIN
+          + ' does not expose a numeric exit code for ' + id + '; exact-code assertions are unavailable');
+        check(id + ' runs through the real tool path without inventing an exit code',
+          state?.hasResult === true && state.exitCode == null && state.displayedExit == null,
+          JSON.stringify(state));
+        return;
+      }
       check(id + ' real tool result contains the exact nonzero exit code and failed state',
-        state?.exitCode === code && state.success === false && state.state === 'failed', JSON.stringify(state));
+        state.exitCode === code && state.success === false && state.state === 'failed', JSON.stringify(state));
       check(id + ' Timeline shows the exact exit code with a failure marker, never a green check',
-        state?.displayedExit === 'exit ' + code && state.failedMark && !state.greenMark
+        state.displayedExit === 'exit ' + code && state.failedMark && !state.greenMark
           && state.failedHeader === 'exit ' + code, JSON.stringify(state));
     }
 
-    await runAndCheck('real Bash missing-file exit 1', 'cat /tmp/locus-p2-exit-card-missing-975baba6943d1a3fbe0097658b2925fa3f154b1e', 1, 'BASH-EXIT-1');
+    await runAndCheck('real Bash missing-file exit 1', 'cat /tmp/locus-p2-exit-card-missing-file', 1, 'BASH-EXIT-1');
     await runAndCheck('real Python exit 7', "python <<'PY'\nraise SystemExit(7)\nPY", 7, 'PYTHON-EXIT-7');
     const pythonFetches = await evaluate(cdp, 'window.__pyAssetFetches');
     check('Python ran through the local pinned-asset route', Array.isArray(pythonFetches) && pythonFetches.length > 0,

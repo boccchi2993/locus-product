@@ -57,7 +57,7 @@
               <div class="field">
                 <label for="set-max-tokens">Max output tokens <span class="hint-inline">optional</span></label>
                 <input id="set-max-tokens" v-model.number="store.settings.maxTokens" type="number" min="1" step="1" inputmode="numeric" placeholder="Model default">
-                <div class="hint">Leave blank to use the model's native output limit; Anthropic uses a safe default when blank. Selecting a preset for a different model clears a manual cap. 留空由模型按原生上限输出；Anthropic 协议留空自动使用安全默认值。选择不同模型的预设会清除手动上限。</div>
+                <div class="hint">Leave blank to use the model's native output limit; Anthropic uses a safe default when blank. Selecting a preset with a different endpoint, protocol, or model clears a manual cap. 留空由模型按原生上限输出；Anthropic 协议留空自动使用安全默认值。选择端点、协议或模型身份不同的预设会清除手动上限。</div>
               </div>
               <div class="field">
                 <label for="set-max-tool-calls">Tool call limit per task</label>
@@ -574,6 +574,27 @@ const advancedEl = ref(null);
 const customProviderSelected = ref(false);
 const selectedProvider = computed(() => customProviderSelected.value ? 'custom' : modelProviderPreset(store.settings));
 
+function normalizedApiBase(value) {
+  return String(value || '').trim().replace(/\/+$/, '');
+}
+
+function selectedPresetChangesModelIdentity(current, preset) {
+  const defaultApiBase = MODEL_PRESETS.deepseek.apiBase;
+  const currentApiBase = normalizedApiBase(current.apiBase) || normalizedApiBase(defaultApiBase);
+  const nextApiBase = normalizedApiBase(preset.apiBase);
+  const currentDialect = current.dialect || 'auto';
+  // `auto` on the same known preset endpoint resolves to that preset's
+  // protocol, so choosing it again does not change the effective identity.
+  const effectiveCurrentDialect = currentDialect === 'auto' && currentApiBase === nextApiBase
+    ? preset.dialect
+    : currentDialect;
+  const currentModel = String(current.model || '').trim();
+  const nextModel = String(preset.model || '').trim();
+  return currentApiBase !== nextApiBase
+    || effectiveCurrentDialect !== preset.dialect
+    || currentModel !== nextModel;
+}
+
 async function selectProvider(event) {
   const provider = event.target.value;
   customProviderSelected.value = provider === 'custom';
@@ -588,10 +609,9 @@ async function selectProvider(event) {
     store.settings.apiKey = '';
     store.settings.proxy = '';
   }
-  // A model-specific cap belongs to the model the user selected. Clear it
-  // only when selecting a different model, including custom → preset on the
-  // same endpoint; reselecting the same model preserves the user's value.
-  if ((store.settings.model || '').trim() !== preset.model) store.settings.maxTokens = null;
+  // A manual output cap belongs to the effective endpoint/protocol/model
+  // identity. Preserve it only when all three still match the selected preset.
+  if (selectedPresetChangesModelIdentity(store.settings, preset)) store.settings.maxTokens = null;
   store.settings.apiBase = preset.apiBase;
   store.settings.dialect = preset.dialect;
   store.settings.model = preset.model;
