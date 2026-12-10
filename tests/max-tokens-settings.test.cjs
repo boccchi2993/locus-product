@@ -11,8 +11,8 @@
 //                               path — the helper is module-private)
 //   SET3 persistence          → saveSettings stores a string; boot parses it
 //                               back to an integer
-//   SET4 applySettings        → calls session.setMaxTokens with the parsed
-//                               integer (hooks sessionFactory fake records calls)
+//   SET4 a blank Anthropic setting stays null in Product but reserves its
+//                               protocol default in Harness; OpenAI receives null
 //   SET5 session WITHOUT setMaxTokens → applySettings does not throw
 // Run: node tests/max-tokens-settings.test.cjs
 
@@ -127,8 +127,8 @@ function seededMaxTokensConfig(v) {
       generation: 1,
       setMaxTokens: (n) => { recorded.push(n); },
     }));
-    check('SET4 boot applied provider-native output limit to the injected session',
-      recorded.length >= 1 && recorded[0] === null, JSON.stringify(recorded));
+    check('SET4 Anthropic default reserves its protocol-native output cap in Harness',
+      recorded.length >= 1 && recorded[0] === 16384, JSON.stringify(recorded));
     m.store.settings.maxTokens = '4096'; // string, as read back from storage
     m.applySettings();
     const last = recorded[recorded.length - 1];
@@ -139,8 +139,13 @@ function seededMaxTokensConfig(v) {
       m.store.settings.maxTokens);
     m.store.settings.maxTokens = '';
     m.applySettings();
-    check('SET4 blank maxTokens reaches session as null', recorded.at(-1) === null
+    check('SET4 blank Anthropic maxTokens reserves its protocol default but stays blank in settings', recorded.at(-1) === 16384
       && m.store.settings.maxTokens === null, JSON.stringify(recorded));
+    m.store.settings.apiBase = 'https://api.openai.com/v1';
+    m.store.settings.dialect = 'openai';
+    m.applySettings();
+    check('SET4 blank OpenAI maxTokens reaches Harness as null', recorded.at(-1) === null,
+      JSON.stringify(recorded));
     await m.persistSettingsIfNeeded();
     const persisted = await (await persistenceInstancePromise).loadSettings();
     check('SET4 blank maxTokens persists as an empty setting', persisted.maxTokens === '',

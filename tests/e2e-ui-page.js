@@ -48,6 +48,7 @@
     const dialog = '[data-testid="capability-import-dialog"]';
     let corrupt = true;
     let failAssetOnce = false;
+    let assetDownloads = 0;
     window.fetch = (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, location.href);
       if (url.origin === 'https://raw.githubusercontent.com' && url.pathname === catalogPath) {
@@ -57,10 +58,11 @@
         }]));
       }
       if (url.origin === location.origin && url.pathname === '/fetch' && url.searchParams.get('url') === release) {
+        assetDownloads++;
         if (init?.credentials !== 'omit') throw new Error('catalog download sent ambient credentials');
         if (failAssetOnce) {
           failAssetOnce = false;
-          return Promise.resolve(Response.json({ error: 'temporary release outage' }, { status: 503 }));
+          return Promise.reject(new TypeError('Failed to fetch'));
         }
         const bytes = Uint8Array.from(atob(starter.base64), (character) => character.charCodeAt(0));
         if (corrupt) bytes[0] ^= 1;
@@ -86,6 +88,8 @@
       check('FR03 catalog shows release summary', await waitFor(() => $(catalogRow)?.textContent.includes('Fixture chart summary')));
       $(catalogRow + ' button').click();
       check('FR04 checksum mismatch is refused before inspection', await waitFor(() => $(catalogRow + ' [role="alert"]')?.textContent.includes('SHA-256'))
+        && $(catalogRow + ' button')?.textContent.trim() === 'Install'
+        && $(catalogRow + ' [role="alert"]')?.textContent.includes('fresh bytes')
         && !$(dialog) && !capInstalled());
       corrupt = false;
       $(catalogRow + ' button').click();
@@ -95,13 +99,13 @@
       failAssetOnce = true;
       $(catalogRow + ' button').click();
       const installError = catalogRow + ' [role="alert"]';
-      check('P2 failed official download explains the error and offers Retry',
-        await waitFor(() => $(installError)?.textContent.includes('HTTP 503'))
+      check('P2 interrupted official download explains the network failure and offers Retry',
+        await waitFor(() => $(installError)?.textContent.includes('interrupted'))
         && $(catalogRow + ' button')?.textContent.trim() === 'Retry',
         $(installError)?.textContent);
       $(catalogRow + ' button').click();
       check('P2 retry downloads the official capability and opens the existing review',
-        await waitFor(() => $(dialog)) && !capInstalled());
+        await waitFor(() => $(dialog)) && !capInstalled() && assetDownloads === 4);
       $('[data-testid="capability-import-cancel"]').click();
       await waitFor(() => !$(dialog));
       $('[data-testid="settings-close"]').click();
@@ -463,6 +467,17 @@
       L.store.settings.apiBase === 'https://api.openai.com/v1' && L.store.settings.model === 'gpt-4.1-mini'
       && L.store.settings.dialect === 'openai' && L.store.settings.apiKey === '');
     check('P2 OpenAI preset keeps maxTokens unset instead of forcing a model cap', L.store.settings.maxTokens == null);
+    L.store.settings.model = 'gpt-custom-model';
+    L.store.settings.maxTokens = 32768;
+    preset.value = 'openai';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 custom model to same-provider preset clears the stale model-specific cap',
+      L.store.settings.model === 'gpt-4.1-mini' && L.store.settings.maxTokens == null);
+    L.store.settings.maxTokens = 777;
+    preset.value = 'openai';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 selecting the unchanged preset model preserves an explicit user cap',
+      L.store.settings.maxTokens === 777);
     L.store.settings.maxTokens = 32768;
     preset.value = 'anthropic';
     preset.dispatchEvent(new Event('change', { bubbles: true }));

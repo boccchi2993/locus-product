@@ -19,7 +19,13 @@
           </button>
         </div>
         <p class="hint">{{ entry.summary }}</p>
-        <p v-if="installError?.id === entry.id" class="hint storage-notice" role="alert">{{ installError.message }}</p>
+        <p v-if="installError?.id === entry.id" class="hint storage-notice" role="alert">
+          {{ installError.message }}
+          <template v-if="installError.retryable"> Retry repeats the download and its normal verification.</template>
+          <template v-else-if="installError.code === 'checksum_mismatch'"> This copy was refused. Check the official release against the catalog; Install will fetch fresh bytes and repeat verification.</template>
+          <template v-else-if="installError.code === 'asset_unavailable'"> Wait until the official release asset is restored, then choose Install again.</template>
+          <template v-else> Resolve the reason above before trying Install again.</template>
+        </p>
       </div>
     </div>
   </details>
@@ -60,7 +66,9 @@ async function install(id) {
   try {
     await beginOfficialCapabilityImport(id);
   } catch (error) {
-    installError.value = { id, message: error.message, retryable: error.retryable === true };
+    installError.value = {
+      id, message: error.message, code: error.code, retryable: error.retryable === true,
+    };
   }
 }
 </script>

@@ -1448,6 +1448,12 @@ const DEFAULTS = {
   remember: true,
 };
 
+// Anthropic Messages applies this native cap when maxTokens is omitted.
+// Product passes the effective value to Harness so context-window budgeting
+// reserves the same output space the adapter will request. The persisted UI
+// setting remains null, and OpenAI adapters continue to omit their cap.
+const ANTHROPIC_NATIVE_OUTPUT_TOKENS = 16384;
+
 // An empty maxTokens setting leaves the provider's native output limit in
 // control. A supplied value must be a positive safe integer.
 function parseMaxTokens(v) {
@@ -2296,9 +2302,11 @@ function currentModelKey() {
 export function applySettings() {
   const nextApiBase = store.settings.apiBase.trim() || DEFAULTS.apiBase;
   const nextDialect = store.settings.dialect || 'auto';
+  let nextAdapter = null;
   let nextIdentity = null;
   try {
     const adapter = getProviderAdapter({ dialect: nextDialect, apiBase: nextApiBase });
+    nextAdapter = adapter;
     nextIdentity = createCredentialIdentity({
       provider: adapter.providerFamily || adapter.dialect,
       adapterId: adapter.adapterId || adapter.dialect,
@@ -2332,7 +2340,8 @@ export function applySettings() {
   const nextMaxTokens = parseMaxTokens(store.settings.maxTokens);
   store.settings.maxTokens = nextMaxTokens;
   if (session && typeof session.setMaxTokens === 'function') {
-    session.setMaxTokens(nextMaxTokens);
+    session.setMaxTokens(nextMaxTokens ?? (nextAdapter?.dialect === 'anthropic'
+      ? ANTHROPIC_NATIVE_OUTPUT_TOKENS : null));
   }
   const nextContextWindow = parseContextWindow(store.settings.contextWindow);
   store.settings.contextWindow = nextContextWindow;

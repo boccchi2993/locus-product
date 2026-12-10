@@ -40,7 +40,9 @@ export function loadOfficialCapabilityCatalog() {
 }
 
 export async function downloadOfficialCapability(entry) {
-  if (!isOfficialCapabilityDownload(entry.downloadUrl)) throw new Error('Invalid official capability URL.');
+  if (!isOfficialCapabilityDownload(entry.downloadUrl)) {
+    throw Object.assign(new Error('Invalid official capability URL.'), { code: 'invalid_official_url' });
+  }
   // GitHub Release assets do not provide browser CORS headers. Use the
   // existing bounded GET relay without forwarding any browser credentials.
   const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
@@ -54,7 +56,9 @@ export async function downloadOfficialCapability(entry) {
     throw retryableDownloadError('The download of ' + entry.name + ' was interrupted. Please retry.', cause);
   }
   if (response.status === 504) throw downloadTimeout(entry);
-  if (response.status === 404) throw new Error('This release asset is currently unavailable.');
+  if (response.status === 404) {
+    throw Object.assign(new Error('This release asset is currently unavailable.'), { code: 'asset_unavailable' });
+  }
   if (!response.ok) {
     const message = 'Could not download ' + entry.name + ' (HTTP ' + response.status + ').';
     if (response.status >= 500 || response.status === 429) throw retryableDownloadError(message + ' Please retry.');
@@ -62,7 +66,9 @@ export async function downloadOfficialCapability(entry) {
   }
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  if (sha256 !== entry.sha256) throw new Error('The download did not match the official SHA-256 checksum.');
+  if (sha256 !== entry.sha256) {
+    throw Object.assign(new Error('The download did not match the official SHA-256 checksum.'), { code: 'checksum_mismatch' });
+  }
   return bytes;
 }
 

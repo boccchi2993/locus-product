@@ -10,6 +10,7 @@ const SUITES = [
   'proxy.test.mjs',
   'stream-controller.test.mjs',
   'fetch.test.mjs',
+  'official-capability-download.test.mjs',
   'runtime-visibility.test.cjs',
   'capability-composition.test.cjs',
   'capability-package.test.cjs',

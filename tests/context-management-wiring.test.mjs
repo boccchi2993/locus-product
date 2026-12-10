@@ -269,6 +269,26 @@ function convItems(store, convId) {
     restore();
   }
   {
+    const { store: m, restore } = await loadStoreWithHooks({
+      sessionFactory: () => new RecordingSession(),
+    });
+    const inst = m.session;
+    m.store.settings.apiBase = 'https://api.anthropic.com';
+    m.store.settings.dialect = 'anthropic';
+    m.store.settings.maxTokens = null;
+    m.store.settings.contextWindow = 20000;
+    m.applySettings();
+    check('CM5 Anthropic blank setting keeps UI value null and reserves native 16384 tokens in Harness',
+      m.store.settings.maxTokens === null && inst.setMaxTokensCalls.at(-1) === 16384,
+      JSON.stringify({ maxTokens: m.store.settings.maxTokens, applied: inst.setMaxTokensCalls.at(-1) }));
+    m.store.settings.apiBase = 'https://api.openai.com/v1';
+    m.store.settings.dialect = 'openai';
+    m.applySettings();
+    check('CM5 OpenAI blank setting remains unset in Harness', inst.setMaxTokensCalls.at(-1) === null,
+      JSON.stringify(inst.setMaxTokensCalls));
+    restore();
+  }
+  {
     let m = null, bootErr = null;
     globalThis.window.__LOCUS_HOOKS__ = { sessionFactory: () => ({ generation: 1 }) };
     try {

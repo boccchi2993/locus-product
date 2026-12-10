@@ -71,6 +71,8 @@ async function main() {
     check('W-E2 OpenAI endpoint is adapter-owned', callsAfterFirst[0]?.url === 'https://gateway.example/tenant-a/chat/completions', callsAfterFirst[0]?.url);
     check('W-E3 OpenAI adapter built Bearer header', callsAfterFirst[0]?.headers?.Authorization === 'Bearer KEY_A');
     check('W-E4 provider-neutral tools became OpenAI tools', callsAfterFirst[0]?.body?.tools?.[0]?.type === 'function');
+    check('P2 blank OpenAI output limit omits max_tokens completely',
+      !Object.prototype.hasOwnProperty.call(callsAfterFirst[0]?.body || {}, 'max_tokens'));
 
     await evaluate(cdp, `window.__locusWire.responses.push(${literal({
       choices: [{ message: { role: 'assistant', content: 'same-provider continuation' }, finish_reason: 'stop' }],
@@ -86,6 +88,7 @@ async function main() {
     await evaluate(cdp, `(async () => {
       const s = window.__locus.store.settings;
       s.apiBase = 'https://gateway.example/tenant-b'; s.dialect = 'anthropic'; s.apiKey = 'KEY_B'; s.remember = false;
+      s.maxTokens = null; s.contextWindow = null;
       window.__locus.actions.applySettings();
       await window.__locus.actions.persistSettingsIfNeeded();
       window.__locusWire.responses.push(${literal({
@@ -100,6 +103,11 @@ async function main() {
     const cross = callsAfterCross[2] || {};
     check('W-E6 cross-provider wire uses Anthropic endpoint', cross.url === 'https://gateway.example/tenant-b/v1/messages', cross.url);
     check('P2 blank maxTokens uses Anthropic safe default', cross.body?.max_tokens === 16384, String(cross.body?.max_tokens));
+    await evaluate(cdp, `(() => { const s = window.__locus.store.settings; s.contextWindow = 20000; window.__locus.actions.applySettings(); })()`);
+    const anthropicBudget = await evaluate(cdp, 'window.__locus.session.effectiveRequestBudgetBytes()');
+    check('P2 Anthropic blank setting reserves the actual 16384-token output cap from context budget',
+      anthropicBudget < 20000 && await evaluate(cdp, 'window.__locus.store.settings.maxTokens === null'),
+      JSON.stringify({ anthropicBudget }));
     check('W-E7 cross-provider wire uses only destination B credential', cross.headers?.['x-api-key'] === 'KEY_B' && !JSON.stringify(cross.headers).includes('KEY_A'));
     check('W-E8 cross-provider projection excludes foreign opaque fields', !JSON.stringify(cross.body?.messages || []).includes('future_vendor_field') && !JSON.stringify(cross.body?.messages || []).includes('reasoning_content'));
 

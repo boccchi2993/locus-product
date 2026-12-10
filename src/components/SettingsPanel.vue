@@ -587,8 +587,11 @@ async function selectProvider(event) {
   if (modelProviderPreset(store.settings) !== provider) {
     store.settings.apiKey = '';
     store.settings.proxy = '';
-    store.settings.maxTokens = null;
   }
+  // A model-specific cap belongs to the model the user selected. Clear it
+  // only when selecting a different model, including custom → preset on the
+  // same endpoint; reselecting the same model preserves the user's value.
+  if (store.settings.model !== preset.model) store.settings.maxTokens = null;
   store.settings.apiBase = preset.apiBase;
   store.settings.dialect = preset.dialect;
   store.settings.model = preset.model;

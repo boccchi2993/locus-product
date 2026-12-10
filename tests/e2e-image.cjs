@@ -353,7 +353,7 @@ async function main() {
         && JSON.stringify(callsE[0].body).includes('image')
         // This fixture uses the OpenAI-compatible dialect, so blank maxTokens
         // omits the cap and leaves the native model limit in control.
-        && callsE[1].body.max_tokens == null
+        && !Object.prototype.hasOwnProperty.call(callsE[1].body, 'max_tokens')
         && JSON.stringify(callsE[1].body).includes(SENTINEL_PNG_B64),
       'calls=' + callsE.length + ' shapes=' + JSON.stringify(callsE.map((c) => ({
         mt: c.body.max_tokens, tools: !!c.body.tools,
