@@ -1,10 +1,14 @@
 // Candidate-Runtime integration: REAL Bash/Python exit codes through the
-// Product ToolPort into visible Timeline cards. This gate is intentionally
-// limited to harmless `false` and `SystemExit(7)` commands; it does not run
-// any permission, network, or security-boundary scenarios.
+// Product ToolPort into visible Timeline cards. This is deliberately not
+// part of the default browser-gate registry because the formal Runtime pin
+// predates numeric shell exit codes. Run it only against Runtime PR #21's
+// exact commit (or when both package manifests lock that same commit). It
+// uses harmless missing-file and SystemExit(7) commands; no permission,
+// network, or security-boundary scenarios are included.
 const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const {
   closeChrome, connectToTarget, launchChrome, waitForCdp,
   waitForPageTarget, waitForRuntimeCondition,
@@ -15,6 +19,25 @@ const {
 } = require('./helpers/m3c-python-servers.cjs');
 
 const ROOT = path.join(__dirname, '..');
+const RUNTIME_CANDIDATE_SHA = '975baba6943d1a3fbe0097658b2925fa3f154b1e';
+function verifyRuntimeCandidate() {
+  const entry = require.resolve('locus-runtime');
+  const gitSha = spawnSync('git', ['-C', path.dirname(entry), 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  const sourceIsCandidate = gitSha.status === 0 && gitSha.stdout.trim() === RUNTIME_CANDIDATE_SHA;
+  const manifest = require('../package.json');
+  const lock = require('../package-lock.json');
+  const declared = manifest.dependencies?.['locus-runtime'] || '';
+  const resolved = lock.packages?.['node_modules/locus-runtime']?.resolved || '';
+  const pinIsCandidate = declared.endsWith('#' + RUNTIME_CANDIDATE_SHA)
+    && resolved.endsWith('#' + RUNTIME_CANDIDATE_SHA);
+  if (!sourceIsCandidate && !pinIsCandidate) {
+    throw new Error('blocked: this browser test requires Runtime candidate ' + RUNTIME_CANDIDATE_SHA
+      + '; the formal pinned Runtime does not supply numeric shell exit codes.');
+  }
+  return sourceIsCandidate ? 'candidate checkout' : 'package and lock pin';
+}
+const RUNTIME_CANDIDATE_SOURCE = verifyRuntimeCandidate();
+console.log('# verified Runtime candidate ' + RUNTIME_CANDIDATE_SHA + ' (' + RUNTIME_CANDIDATE_SOURCE + ')');
 const { base: PYODIDE_CDN, manifest: PY_MANIFEST } = loadPythonManifest();
 const APP_ROOT = process.env.E2E_APP_URL || 'http://127.0.0.1:4173/';
 const APP_URL = APP_ROOT.replace(/\/$/, '') + '/?e2e=1&wire=1';
@@ -130,7 +153,7 @@ async function main() {
           && state.failedHeader === 'exit ' + code, JSON.stringify(state));
     }
 
-    await runAndCheck('real Bash exit 1', 'false', 1, 'BASH-EXIT-1');
+    await runAndCheck('real Bash missing-file exit 1', 'cat /tmp/locus-p2-exit-card-missing-975baba6943d1a3fbe0097658b2925fa3f154b1e', 1, 'BASH-EXIT-1');
     await runAndCheck('real Python exit 7', "python <<'PY'\nraise SystemExit(7)\nPY", 7, 'PYTHON-EXIT-7');
     const pythonFetches = await evaluate(cdp, 'window.__pyAssetFetches');
     check('Python ran through the local pinned-asset route', Array.isArray(pythonFetches) && pythonFetches.length > 0,

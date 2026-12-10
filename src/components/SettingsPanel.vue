@@ -57,7 +57,7 @@
               <div class="field">
                 <label for="set-max-tokens">Max output tokens <span class="hint-inline">optional</span></label>
                 <input id="set-max-tokens" v-model.number="store.settings.maxTokens" type="number" min="1" step="1" inputmode="numeric" placeholder="Model default">
-                <div class="hint">Leave blank to use the model's native output limit; Anthropic uses a safe default when blank. Changing provider clears a manual cap. 留空由模型按原生上限输出；Anthropic 协议留空自动使用安全默认值。切换服务商会清除手动上限。</div>
+                <div class="hint">Leave blank to use the model's native output limit; Anthropic uses a safe default when blank. A different model clears a manual cap. 留空由模型按原生上限输出；Anthropic 协议留空自动使用安全默认值。切换模型会清除手动上限。</div>
               </div>
               <div class="field">
                 <label for="set-max-tool-calls">Tool call limit per task</label>
@@ -591,7 +591,7 @@ async function selectProvider(event) {
   // A model-specific cap belongs to the model the user selected. Clear it
   // only when selecting a different model, including custom → preset on the
   // same endpoint; reselecting the same model preserves the user's value.
-  if (store.settings.model !== preset.model) store.settings.maxTokens = null;
+  if ((store.settings.model || '').trim() !== preset.model) store.settings.maxTokens = null;
   store.settings.apiBase = preset.apiBase;
   store.settings.dialect = preset.dialect;
   store.settings.model = preset.model;

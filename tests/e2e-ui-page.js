@@ -478,6 +478,12 @@
     preset.dispatchEvent(new Event('change', { bubbles: true }));
     check('P2 selecting the unchanged preset model preserves an explicit user cap',
       L.store.settings.maxTokens === 777);
+    L.store.settings.model = 'gpt-4.1-mini ';
+    L.store.settings.maxTokens = 555;
+    preset.value = 'openai';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 formatting whitespace around the unchanged model does not discard its manual cap',
+      L.store.settings.model === 'gpt-4.1-mini' && L.store.settings.maxTokens === 555);
     L.store.settings.maxTokens = 32768;
     preset.value = 'anthropic';
     preset.dispatchEvent(new Event('change', { bubbles: true }));

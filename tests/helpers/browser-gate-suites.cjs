@@ -22,7 +22,6 @@ const SUITES = [
   'e2e-persistence.cjs',
   'e2e-wire.cjs',
   'e2e-output-budget-wire.cjs',
-  'e2e-runtime-exit-cards.cjs',
   'e2e-product-joint.cjs',
   'e2e-runtime-host.cjs',
   'e2e-harness-host.cjs',
