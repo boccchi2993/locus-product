@@ -43,32 +43,39 @@ console.log('# verified Runtime candidate ' + RUNTIME_CANDIDATE_SHA + ' (' + RUN
 const { base: PYODIDE_CDN, manifest: PY_MANIFEST } = loadPythonManifest();
 
 async function buildAndStartPreview() {
-  const build = spawnSync(process.execPath, [VITE_CLI, 'build'], { cwd: ROOT, encoding: 'utf8' });
+  const buildDir = await fs.mkdtemp(path.join(os.tmpdir(), 'locus-p2-runtime-candidate-dist-'));
+  const build = spawnSync(process.execPath, [VITE_CLI, 'build', '--outDir', buildDir], { cwd: ROOT, encoding: 'utf8' });
   if (build.status !== 0) {
+    await fs.rm(buildDir, { recursive: true, force: true });
     throw new Error('candidate Runtime Product build failed (exit ' + build.status + '): '
       + String(build.stderr || build.stdout || '').slice(-800));
   }
-  console.log('# built the Product bundle while the verified candidate Runtime is installed');
-  const bound = await startServiceWithRetry(async (port) => {
-    const child = launchManagedProcess(process.execPath, [
-      VITE_CLI, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort',
-    ], { cwd: ROOT, port, label: 'candidate Runtime exit-card Vite preview' });
-    try {
-      await waitForHttp('http://127.0.0.1:' + port + '/', { process: child, timeoutMs: 20000 });
-    } catch (error) {
-      const raced = !isProcessAlive(child)
-        && /EADDRINUSE|address already in use/.test(child.stderrTail + '\n' + child.stdoutTail);
-      await closeManagedProcess(child);
-      if (raced) {
-        const bindError = new Error('candidate exit-card preview could not bind port ' + port);
-        bindError.code = 'EADDRINUSE';
-        throw bindError;
+  console.log('# built the Product bundle in an isolated temporary directory with the verified candidate Runtime installed');
+  try {
+    const bound = await startServiceWithRetry(async (port) => {
+      const child = launchManagedProcess(process.execPath, [
+        VITE_CLI, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--outDir', buildDir,
+      ], { cwd: ROOT, port, label: 'candidate Runtime exit-card Vite preview' });
+      try {
+        await waitForHttp('http://127.0.0.1:' + port + '/', { process: child, timeoutMs: 20000 });
+      } catch (error) {
+        const raced = !isProcessAlive(child)
+          && /EADDRINUSE|address already in use/.test(child.stderrTail + '\n' + child.stdoutTail);
+        await closeManagedProcess(child);
+        if (raced) {
+          const bindError = new Error('candidate exit-card preview could not bind port ' + port);
+          bindError.code = 'EADDRINUSE';
+          throw bindError;
+        }
+        throw error;
       }
-      throw error;
-    }
-    return child;
-  }, await allocateFreePort());
-  return { handle: bound.handle, appUrl: 'http://127.0.0.1:' + bound.port + '/?e2e=1&wire=1' };
+      return child;
+    }, await allocateFreePort());
+    return { handle: bound.handle, buildDir, appUrl: 'http://127.0.0.1:' + bound.port + '/?e2e=1&wire=1' };
+  } catch (error) {
+    await fs.rm(buildDir, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 function literal(value) { return JSON.stringify(value); }
@@ -203,6 +210,7 @@ async function main() {
     if (profileDir) { try { await fs.rm(profileDir, { recursive: true, force: true }); } catch (e) {} }
     if (assetServer) await assetServer.close();
     if (preview?.handle) await closeManagedProcess(preview.handle);
+    if (preview?.buildDir) { try { await fs.rm(preview.buildDir, { recursive: true, force: true }); } catch (e) {} }
   }
 }
 
