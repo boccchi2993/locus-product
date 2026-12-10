@@ -42,7 +42,7 @@
     await L.actions.whenBooted;
     const starter = __E2E_STARTER_FIXTURE__;
     const release = 'https://github.com/boccchi2993/locus-example-capabilities/releases/download/charts%401.0.0/charts-1.0.0.locus';
-    const catalogPath = '/boccchi2993/locus-example-capabilities/79ace33c7ed5916c3ea91ba4df8d0d987f76b217/catalog.json';
+    const catalogPath = '/boccchi2993/locus-example-capabilities/main/catalog.json';
     const fetchOriginal = window.fetch;
     const capInstalled = () => L.store.capabilities.some((c) => c.id === 'charts');
     const dialog = '[data-testid="capability-import-dialog"]';
