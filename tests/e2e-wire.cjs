@@ -99,6 +99,7 @@ async function main() {
     const callsAfterCross = await evaluate(cdp, 'window.__locusWire.calls');
     const cross = callsAfterCross[2] || {};
     check('W-E6 cross-provider wire uses Anthropic endpoint', cross.url === 'https://gateway.example/tenant-b/v1/messages', cross.url);
+    check('P2 blank maxTokens uses Anthropic safe default', cross.body?.max_tokens === 16384, String(cross.body?.max_tokens));
     check('W-E7 cross-provider wire uses only destination B credential', cross.headers?.['x-api-key'] === 'KEY_B' && !JSON.stringify(cross.headers).includes('KEY_A'));
     check('W-E8 cross-provider projection excludes foreign opaque fields', !JSON.stringify(cross.body?.messages || []).includes('future_vendor_field') && !JSON.stringify(cross.body?.messages || []).includes('reasoning_content'));
 

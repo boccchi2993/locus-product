@@ -1,3 +1,5 @@
+// Provider presets intentionally omit maxTokens. Model output ceilings vary;
+// leaving the setting unset lets each provider apply its native/safe limit.
 export const MODEL_PRESETS = {
   deepseek: { label: 'DeepSeek', apiBase: 'https://api.deepseek.com/anthropic', dialect: 'anthropic', model: 'deepseek-flash' },
   openai: { label: 'OpenAI', apiBase: 'https://api.openai.com/v1', dialect: 'openai', model: 'gpt-4.1-mini' },

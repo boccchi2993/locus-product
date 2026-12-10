@@ -62,6 +62,8 @@ const SUITES = [
   'skill-instances.test.cjs',
   'presentation.test.cjs',
   'store-defaults.test.cjs',
+  'model-presets.test.mjs',
+  'timeline-presentation.test.mjs',
   // Max output tokens setting (DECISIONS.md D5): defaults, string↔int
   // persistence round trip, session.setMaxTokens wiring and its guard.
   'max-tokens-settings.test.cjs',

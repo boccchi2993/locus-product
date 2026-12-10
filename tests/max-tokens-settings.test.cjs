@@ -1,12 +1,12 @@
 // Max output tokens setting tests (node, NO DOM):
-// DECISIONS.md D5: max_tokens is USER configuration, never inferred from the
-// model name. The setting lives in store.settings.maxTokens (default 32768
-// since the 2026-10-31 rendering/file-delivery task — was 8192),
+// A blank maxTokens setting leaves output ceilings to the provider rather
+// than inferring a value from the model name. The setting lives in
+// store.settings.maxTokens (default null),
 // persists through the regular settings rows (string storage, no schema
 // bump), and reaches the provider session through applySettings →
 // session.setMaxTokens (guarded: injected test sessions may lack the method):
-//   SET1 fresh defaults       → maxTokens 32768
-//   SET2 parseMaxTokens       → '4096'→4096; 0/-1/'abc'/''/1.5 → 32768
+//   SET1 fresh defaults       → maxTokens null
+//   SET2 parseMaxTokens       → '4096'→4096; blank/invalid → null
 //                               (observed through the real sessionStorage read
 //                               path — the helper is module-private)
 //   SET3 persistence          → saveSettings stores a string; boot parses it
@@ -75,7 +75,7 @@ function seededMaxTokensConfig(v) {
   // ---------- SET1. fresh defaults ----------
   {
     const m = await loadStore(null); // boot runs applySettings() with the defaults
-    check('SET1 default maxTokens is 32768', m.store.settings.maxTokens === 32768,
+    check('SET1 default maxTokens is blank for provider-native limits', m.store.settings.maxTokens === null,
       m.store.settings.maxTokens);
   }
 
@@ -83,11 +83,11 @@ function seededMaxTokensConfig(v) {
   {
     const cases = [
       ['\'4096\' parses to 4096', '4096', 4096],
-      ['0 falls back to 32768', 0, 32768],
-      ['-1 falls back to 32768', -1, 32768],
-      ['\'abc\' falls back to 32768', 'abc', 32768],
-      ['\'\' falls back to 32768', '', 32768],
-      ['1.5 falls back to 32768', 1.5, 32768],
+      ['0 leaves the limit unset', 0, null],
+      ['-1 leaves the limit unset', -1, null],
+      ['\'abc\' leaves the limit unset', 'abc', null],
+      ['blank remains unset', '', null],
+      ['1.5 leaves the limit unset', 1.5, null],
     ];
     for (const [name, input, expected] of cases) {
       const m = await loadStore(seededMaxTokensConfig(input));
@@ -127,8 +127,8 @@ function seededMaxTokensConfig(v) {
       generation: 1,
       setMaxTokens: (n) => { recorded.push(n); },
     }));
-    check('SET4 boot applied the default to the injected session',
-      recorded.length >= 1 && recorded[0] === 32768, JSON.stringify(recorded));
+    check('SET4 boot applied provider-native output limit to the injected session',
+      recorded.length >= 1 && recorded[0] === null, JSON.stringify(recorded));
     m.store.settings.maxTokens = '4096'; // string, as read back from storage
     m.applySettings();
     const last = recorded[recorded.length - 1];
@@ -137,6 +137,14 @@ function seededMaxTokensConfig(v) {
       JSON.stringify(recorded));
     check('SET4 store value normalized to integer', m.store.settings.maxTokens === 4096,
       m.store.settings.maxTokens);
+    m.store.settings.maxTokens = '';
+    m.applySettings();
+    check('SET4 blank maxTokens reaches session as null', recorded.at(-1) === null
+      && m.store.settings.maxTokens === null, JSON.stringify(recorded));
+    await m.persistSettingsIfNeeded();
+    const persisted = await (await persistenceInstancePromise).loadSettings();
+    check('SET4 blank maxTokens persists as an empty setting', persisted.maxTokens === '',
+      JSON.stringify(persisted.maxTokens));
   }
 
   // ---------- SET5. session without setMaxTokens must not throw ----------

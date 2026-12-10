@@ -8,8 +8,8 @@
         </svg>
       </span>
       <span class="tool-name">{{ item.tool }}</span>
+      <span v-if="status.failed" class="tool-state failed">{{ status.exitCodeLabel || 'failed' }}</span>
       <span v-if="item.state === 'running'" class="tool-state">running…</span>
-      <span v-else-if="item.state === 'failed'" class="tool-state failed">failed</span>
     </button>
     <div v-if="open" class="tool-body">
       <div class="tool-section-label">Input</div>
@@ -20,10 +20,12 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import ToolResultItem from './ToolResultItem.vue';
+import { toolResultPresentation } from '../ui/timeline-presentation.js';
 
 const props = defineProps({ item: { type: Object, required: true } });
+const status = computed(() => toolResultPresentation(props.item));
 // Long inputs start collapsed — Cowork-style: execution visible but quiet.
 const open = ref((props.item.input || '').length <= 160);
 </script>

@@ -32,6 +32,21 @@
             <label for="set-model">Model name</label>
             <input id="set-model" v-model="store.settings.model" type="text" spellcheck="false" autocomplete="off">
           </div>
+          <div class="field check-field">
+            <label class="check-row">
+              <input v-model="store.settings.remember" data-testid="settings-remember-api-key" type="checkbox">
+              Remember API key on this device
+            </label>
+            <div class="hint">Saved in this browser on this device. Uncheck on a shared computer.</div>
+          </div>
+          <div class="model-test">
+            <button class="rail-btn primary" type="button" data-testid="settings-test-connection" :disabled="store.settingsTesting" @click="testConnection">
+              {{ store.settingsTesting ? 'Testing…' : 'Test connection' }}
+            </button>
+            <div v-if="store.settingsResult" class="settings-result" :class="{ ok: store.settingsResult.ok }">
+              {{ store.settingsResult.message }}
+            </div>
+          </div>
           <details ref="advancedEl" class="settings-advanced" data-testid="settings-advanced">
             <summary class="section-label">Advanced</summary>
             <div class="settings-advanced-fields">
@@ -40,14 +55,25 @@
                 <input id="set-api-base" v-model="store.settings.apiBase" type="text" spellcheck="false" autocomplete="off">
               </div>
               <div class="field">
-                <label for="set-max-tokens">Max output tokens</label>
-                <input id="set-max-tokens" v-model.number="store.settings.maxTokens" type="number" min="1" step="1" inputmode="numeric">
-                <div class="hint">Upper bound for one model reply. Mainstream models support 128K+; lower it if the provider rejects the request. Locus never guesses it from the model name.</div>
+                <label for="set-max-tokens">Max output tokens <span class="hint-inline">optional</span></label>
+                <input id="set-max-tokens" v-model.number="store.settings.maxTokens" type="number" min="1" step="1" inputmode="numeric" placeholder="Model default">
+                <div class="hint">Leave blank to use the model's native output limit; Anthropic uses a safe default when blank. Changing provider clears a manual cap. 留空由模型按原生上限输出；Anthropic 协议留空自动使用安全默认值。切换服务商会清除手动上限。</div>
               </div>
               <div class="field">
                 <label for="set-max-tool-calls">Tool call limit per task</label>
                 <input id="set-max-tool-calls" data-testid="set-max-tool-calls" v-model.number="store.settings.maxToolCalls" type="number" min="8" max="1000" step="1" inputmode="numeric">
-                <div class="hint">The task pauses when the limit is reached; send 继续 in the same conversation to resume. Raising it lets a single task consume more tokens.</div>
+                <div class="hint">The task pauses when the limit is reached. Use Continue in the timeline to resume. Raising it lets a single task consume more tokens.</div>
+              </div>
+              <div class="field check-field">
+                <label class="check-row">
+                  <input v-model="store.settings.limitRenewals" data-testid="set-limit-renewals" type="checkbox">
+                  限制续期次数（Limit budget renewals）
+                </label>
+                <div class="hint">开启后限制自动续期次数，每次续期 +64 轮；关闭则不限次数，由 20 轮连续报错熔断兜底。</div>
+              </div>
+              <div v-if="store.settings.limitRenewals" class="field">
+                <label for="set-max-renewals">Maximum renewals</label>
+                <input id="set-max-renewals" data-testid="set-max-renewals" v-model.number="store.settings.maxRenewals" type="number" min="1" step="1" inputmode="numeric">
               </div>
               <div class="field">
                 <label for="set-tool-result-max-chars">Tool result limit (characters)</label>
@@ -64,6 +90,7 @@
                 <select id="set-dialect" v-model="store.settings.dialect">
                   <option value="auto">auto — detect from endpoint</option>
                   <option value="openai">openai — OpenAI-compatible</option>
+                  <option value="openai-responses">openai-responses — OpenAI Responses</option>
                   <option value="anthropic">anthropic — Anthropic-compatible</option>
                 </select>
                 <div class="hint">Set manually when a gateway or corporate proxy cannot be auto-detected.</div>
@@ -74,22 +101,6 @@
                 <div class="hint">Routes the model call through your own relay to work around CORS. Empty = direct.</div>
               </div>
 
-              <div class="field check-field">
-                <label class="check-row">
-                  <input v-model="store.settings.remember" type="checkbox">
-                  Remember API key on this device (local browser profile)
-                </label>
-                <div class="hint">Saved in this browser on this device. Uncheck on a shared computer.</div>
-              </div>
-
-              <div class="model-test">
-                <button class="rail-btn primary" type="button" data-testid="settings-test-connection" :disabled="store.settingsTesting" @click="testConnection">
-                  {{ store.settingsTesting ? 'Testing…' : 'Test connection' }}
-                </button>
-                <div v-if="store.settingsResult" class="settings-result" :class="{ ok: store.settingsResult.ok }">
-                  {{ store.settingsResult.message }}
-                </div>
-              </div>
             </div>
           </details>
         </section>
@@ -576,6 +587,7 @@ async function selectProvider(event) {
   if (modelProviderPreset(store.settings) !== provider) {
     store.settings.apiKey = '';
     store.settings.proxy = '';
+    store.settings.maxTokens = null;
   }
   store.settings.apiBase = preset.apiBase;
   store.settings.dialect = preset.dialect;

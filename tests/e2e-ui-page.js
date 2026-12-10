@@ -47,6 +47,7 @@
     const capInstalled = () => L.store.capabilities.some((c) => c.id === 'charts');
     const dialog = '[data-testid="capability-import-dialog"]';
     let corrupt = true;
+    let failAssetOnce = false;
     window.fetch = (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, location.href);
       if (url.origin === 'https://raw.githubusercontent.com' && url.pathname === catalogPath) {
@@ -57,6 +58,10 @@
       }
       if (url.origin === location.origin && url.pathname === '/fetch' && url.searchParams.get('url') === release) {
         if (init?.credentials !== 'omit') throw new Error('catalog download sent ambient credentials');
+        if (failAssetOnce) {
+          failAssetOnce = false;
+          return Promise.resolve(Response.json({ error: 'temporary release outage' }, { status: 503 }));
+        }
         const bytes = Uint8Array.from(atob(starter.base64), (character) => character.charCodeAt(0));
         if (corrupt) bytes[0] ^= 1;
         return Promise.resolve(new Response(bytes));
@@ -67,6 +72,15 @@
       check('FR01 empty state offers three starter cards', $$('.starter-card').length === 3);
       $('[data-testid="sidebar-settings"]').click();
       check('FR02 settings exposes the official catalog', await waitFor(() => $('[data-testid="official-catalog"]')));
+      const rememberKey = $('[data-testid="settings-remember-api-key"]');
+      const testConnection = $('[data-testid="settings-test-connection"]');
+      const advancedSettings = $('[data-testid="settings-advanced"]');
+      const testConnectionRect = testConnection?.getBoundingClientRect();
+      check('P2 settings first screen shows Remember API key and Test connection',
+        !!rememberKey && !!testConnection && !advancedSettings.open
+        && !advancedSettings.contains(rememberKey) && !advancedSettings.contains(testConnection)
+        && rememberKey.getBoundingClientRect().bottom <= window.innerHeight
+        && testConnectionRect.bottom <= window.innerHeight);
       $('[data-testid="official-catalog"] > summary').click();
       const catalogRow = '[data-testid="official-capability-charts"]';
       check('FR03 catalog shows release summary', await waitFor(() => $(catalogRow)?.textContent.includes('Fixture chart summary')));
@@ -78,6 +92,18 @@
       check('FR05 catalog install opens existing review before committing', await waitFor(() => $(dialog)) && !capInstalled());
       $('[data-testid="capability-import-cancel"]').click();
       check('FR06 cancel leaves capability uninstalled', await waitFor(() => !$(dialog)) && !capInstalled());
+      failAssetOnce = true;
+      $(catalogRow + ' button').click();
+      const installError = catalogRow + ' [role="alert"]';
+      check('P2 failed official download explains the error and offers Retry',
+        await waitFor(() => $(installError)?.textContent.includes('HTTP 503'))
+        && $(catalogRow + ' button')?.textContent.trim() === 'Retry',
+        $(installError)?.textContent);
+      $(catalogRow + ' button').click();
+      check('P2 retry downloads the official capability and opens the existing review',
+        await waitFor(() => $(dialog)) && !capInstalled());
+      $('[data-testid="capability-import-cancel"]').click();
+      await waitFor(() => !$(dialog));
       $('[data-testid="settings-close"]').click();
       await waitFor(() => !L.store.settingsOpen);
 
@@ -202,6 +228,49 @@
       })());
     check('U21p native flow completed without a manual continue',
       convN.status === 'completed');
+
+    // ---------- bash nonzero exit is visible as an error with its code ----------
+    window.__e2eToolExecutor = async () => ({
+      output: 'fixture command failed', success: false, exitCode: 2,
+      backend: 'browser', operation: 'shell',
+    });
+    window.__e2eReplies.push(
+      { content: '```json\n{"tool":"bash","input":"exit 2"}\n```' },
+      { content: 'reported the command failure' }
+    );
+    await settle(L.actions.submit('run a failing shell command'), 'failed bash submit');
+    const failedConv = L.store.conversations.find((c) => c.id === L.store.liveConversationId);
+    const failedTool = failedConv.items.slice().reverse().find((item) => item.kind === 'tool');
+    const failedToolEl = $$('.item-tool').at(-1);
+    check('P2 bash nonzero exit shows its code and no green success mark',
+      failedTool?.state === 'failed' && failedTool.result?.exitCode === 2
+      && failedToolEl?.textContent.includes('exit 2')
+      && !failedToolEl?.querySelector('.result-mark.ok')
+      && !!failedToolEl?.querySelector('.result-mark.fail'));
+
+    // ---------- paused task displays a one-click resume action ----------
+    const pausedConversation = failedConv;
+    async function checkPauseAndResume(reason, label) {
+      pausedConversation.pausedTask = { reason };
+      pausedConversation.runState = 'paused';
+      pausedConversation.status = reason;
+      await sleep(60);
+      const banner = $('[data-testid="timeline-paused-task"]');
+      const continueButton = $('[data-testid="timeline-resume"]');
+      check('P2 ' + label + ' pause reason and Continue button are visible',
+        !!banner && banner.textContent.includes(label)
+        && !!continueButton && /Continue/.test(continueButton.textContent));
+      window.__e2eReplies.push({ content: 'resumed after ' + reason });
+      continueButton.click();
+      await waitFor(() => L.store.busy, 3000);
+      await waitFor(() => !L.store.busy && pausedConversation.status === 'completed', 8000);
+      check('P2 Continue resumes the paused task without composer input',
+        pausedConversation.runState === 'idle' && pausedConversation.pausedTask === null
+        && pausedConversation.items.some((item) => item.kind === 'assistant' && item.content === 'resumed after ' + reason));
+    }
+    await checkPauseAndResume('budget_exhausted', 'tool call limit');
+    await checkPauseAndResume('consecutive_errors_paused', '20 consecutive tool errors');
+    window.__e2eToolExecutor = null;
 
     // ---------- cancel via REAL UI button ----------
     window.__e2eReplies.push((body, opts) => new Promise((resolve, reject) => {
@@ -387,15 +456,48 @@
         .every((id) => advanced.contains(document.getElementById(id))));
     const originalSettings = { ...L.store.settings };
     L.store.settings.apiKey = 'fixture-old-provider-key';
+    L.store.settings.maxTokens = 32768;
     preset.value = 'openai';
     preset.dispatchEvent(new Event('change', { bubbles: true }));
     check('FR10 preset selects its endpoint, model and dialect without reusing the previous key',
       L.store.settings.apiBase === 'https://api.openai.com/v1' && L.store.settings.model === 'gpt-4.1-mini'
       && L.store.settings.dialect === 'openai' && L.store.settings.apiKey === '');
+    check('P2 OpenAI preset keeps maxTokens unset instead of forcing a model cap', L.store.settings.maxTokens == null);
+    L.store.settings.maxTokens = 32768;
+    preset.value = 'anthropic';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 Anthropic preset keeps maxTokens unset for the protocol safe default',
+      L.store.settings.model === 'claude-haiku-4-5-20251001' && L.store.settings.maxTokens == null);
     preset.value = 'custom';
     preset.dispatchEvent(new Event('change', { bubbles: true }));
     check('FR11 custom opens its endpoint field', await waitFor(() => advanced.open
       && document.activeElement?.id === 'set-api-base'));
+    const dialectSelect = $('#set-dialect');
+    check('P2 openai-responses dialect can be selected',
+      !!dialectSelect?.querySelector('option[value="openai-responses"]'));
+    dialectSelect.value = 'openai-responses';
+    dialectSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    check('P2 dialect selection reaches the settings state', L.store.settings.dialect === 'openai-responses');
+    const maxTokensInput = $('#set-max-tokens');
+    check('P2 max output token limit is optional and blank by default',
+      !!maxTokensInput && !maxTokensInput.required && maxTokensInput.value === ''
+      && maxTokensInput.placeholder === 'Model default'
+      && maxTokensInput.closest('.field')?.textContent.includes('Anthropic 协议留空自动使用安全默认值'));
+    const renewalToggle = $('[data-testid="set-limit-renewals"]');
+    check('P2 renewal cap is off by default and hides its number field',
+      !!renewalToggle && !renewalToggle.checked && !$('[data-testid="set-max-renewals"]'));
+    renewalToggle.click();
+    await sleep(30);
+    const renewalCount = $('[data-testid="set-max-renewals"]');
+    check('P2 enabling the renewal cap reveals the default of two',
+      L.store.settings.limitRenewals === true && renewalCount?.value === '2');
+    renewalCount.value = '4';
+    renewalCount.dispatchEvent(new Event('input', { bubbles: true }));
+    check('P2 renewal cap accepts a positive integer', L.store.settings.maxRenewals === 4);
+    renewalToggle.click();
+    await sleep(30);
+    check('P2 disabling the renewal cap hides its number field',
+      L.store.settings.limitRenewals === false && !$('[data-testid="set-max-renewals"]'));
     Object.assign(L.store.settings, originalSettings);
     $('.modal-head .icon-btn').click();
     await sleep(60);

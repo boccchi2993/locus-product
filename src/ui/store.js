@@ -1433,12 +1433,12 @@ const DEFAULTS = {
   model: 'deepseek-flash',
   proxy: '',
   dialect: 'auto',
-  maxTokens: 32768,
+  maxTokens: null,
   contextWindow: null,
   // Task-limit settings (harness AgentSession deps.maxToolCalls /
   // deps.toolResultMaxChars, PR #15): per-task tool-call budget and the
-  // per-result truncation cap, both USER configuration parsed with the
-  // same invalid→default rule as maxTokens.
+  // per-result truncation cap, both USER configuration with fixed
+  // invalid/out-of-range fallbacks.
   maxToolCalls: 128,
   toolResultMaxChars: 40000,
   ...TOOL_RENEWAL_DEFAULTS,
@@ -1448,11 +1448,12 @@ const DEFAULTS = {
   remember: true,
 };
 
-// Settings store everything as strings; maxTokens must be a positive
-// integer (DECISIONS.md D5: user configuration, never inferred).
+// An empty maxTokens setting leaves the provider's native output limit in
+// control. A supplied value must be a positive safe integer.
 function parseMaxTokens(v) {
-  const n = typeof v === 'number' ? v : Number.parseInt(String(v || ''), 10);
-  return Number.isInteger(n) && n > 0 ? n : DEFAULTS.maxTokens;
+  if (v == null || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isSafeInteger(n) && n > 0 ? n : DEFAULTS.maxTokens;
 }
 
 // Optional model context window in tokens (DECISIONS.md D5: user
