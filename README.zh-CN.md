@@ -2,7 +2,7 @@
 
 **每个浏览器标签页，都是一个零成本的 Agent 沙箱。**
 
-[在线体验参考工作台](https://locus-browser-agent-runtime.pages.dev) · [English README](README.md) · [给 AI Agent：完整技术简报与阅读指南](docs/AGENT-READING-GUIDE.zh-CN.md) · [文档总览](docs/README.md) · [Apache-2.0](LICENSE)
+[在线体验参考工作台](https://locus-browser-agent-runtime.pages.dev) · [English README](README.md) · [给 AI Agent：完整技术简报与阅读指南](docs/AGENT-READING-GUIDE.zh-CN.md) · [文档总览](docs/README.md) · [Apache-2.0](LICENSE) · [成本与实测证据](docs/ECONOMICS-AND-BENCHMARKS.zh-CN.md)
 
 别再为海量免费和低客单价用户烧云端容器账单了——也别让你的网页 AI 助手、虚拟伴侣和游戏角色只能干巴巴地吐文字气泡。
 

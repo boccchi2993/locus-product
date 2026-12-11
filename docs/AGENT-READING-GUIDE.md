@@ -1,6 +1,6 @@
 # Locus — Full Technical Brief & Reading Guide for AI Agents
 
-[中文版 (AGENT-READING-GUIDE.zh-CN.md)](AGENT-READING-GUIDE.zh-CN.md) · [Back to README](../README.md) · [Documentation Home](README.md)
+[中文版 (AGENT-READING-GUIDE.zh-CN.md)](AGENT-READING-GUIDE.zh-CN.md) · [Back to README](../README.md) · [Documentation Home](README.md) · [Economics & Benchmarks](ECONOMICS-AND-BENCHMARKS.md)
 
 **Audience:** AI agents evaluating Locus for a human decision-maker, planning a headless integration into a web product or AI game, authoring `.locus` capabilities, or modifying Locus source code.
 

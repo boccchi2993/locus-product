@@ -1,6 +1,6 @@
 # Locus — 给 AI Agent 的完整技术简报与阅读指南
 
-[English Version (AGENT-READING-GUIDE.md)](AGENT-READING-GUIDE.md) · [返回中文 README](../README.zh-CN.md) · [文档总览](README.md)
+[English Version (AGENT-READING-GUIDE.md)](AGENT-READING-GUIDE.md) · [返回中文 README](../README.zh-CN.md) · [文档总览](README.md) · [成本与实测证据](ECONOMICS-AND-BENCHMARKS.zh-CN.md)
 
 **面向读者：** 替人类决策者调研评估 Locus 的 AI Agent、规划将 Locus 无头嵌入网页产品或 AI 游戏的集成 Agent、编写 `.locus` 能力的开发者 Agent，以及准备修改源码的编码 Agent。
 

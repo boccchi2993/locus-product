@@ -2,7 +2,7 @@
 
 **Every browser tab is a zero-cost Agent sandbox.**
 
-[Live Reference Workbench](https://locus-browser-agent-runtime.pages.dev) · [中文文档 (README.zh-CN)](README.zh-CN.md) · [For AI Agents: Full Technical Brief & Reading Guide](docs/AGENT-READING-GUIDE.md) · [Documentation Home](docs/README.md) · [Apache-2.0](LICENSE)
+[Live Reference Workbench](https://locus-browser-agent-runtime.pages.dev) · [中文文档 (README.zh-CN)](README.zh-CN.md) · [For AI Agents: Full Technical Brief & Reading Guide](docs/AGENT-READING-GUIDE.md) · [Documentation Home](docs/README.md) · [Apache-2.0](LICENSE) · [Economics & Benchmarks](docs/ECONOMICS-AND-BENCHMARKS.md)
 
 Stop paying per-second cloud container bills for free and low-tier users—and stop limiting web AI assistants, companions, and game characters to plain-text chat bubbles.
 

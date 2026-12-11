@@ -1,0 +1,325 @@
+[
+  {
+    "id": "firecracker",
+    "title": "Firecracker: Lightweight Virtualization for Serverless Applications",
+    "authors": [
+      "Alexandru Agache",
+      "Marc Brooker",
+      "Andreea Florescu",
+      "Alexandra Iordache",
+      "Anthony Liguori",
+      "Rolf Neugebauer",
+      "Phil Piwonka",
+      "Diana-Maria Popa"
+    ],
+    "venue": "17th USENIX Symposium on Networked Systems Design and Implementation (NSDI 20)",
+    "year": 2020,
+    "literal_excerpts": [],
+    "checks": [
+      "Title, all eight authors, NSDI20 and 2020 are present in the landing-page BibTeX.",
+      "PDF was separately downloaded; its cover and body confirm the same title and authors."
+    ],
+    "http_get": {
+      "id": "firecracker",
+      "url": "https://www.usenix.org/conference/nsdi20/presentation/agache",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:43:08.105759Z",
+      "date": "2026-12-11",
+      "title": "Firecracker: Lightweight Virtualization for Serverless Applications | USENIX",
+      "bytes": 37310
+    },
+    "method": "GET",
+    "snapshot_sha256": "25dba2e68779b1e43aac9ae6a3c0e362da951592d70520c4b5ecb148230ab077"
+  },
+  {
+    "id": "firecracker-paper",
+    "title": "Firecracker: Lightweight Virtualization for Serverless Applications",
+    "same_authors_as": "firecracker",
+    "year": 2020,
+    "literal_excerpts": [
+      "memory overhead of less than 5MB per container, boots to application code in less than 125ms"
+    ],
+    "checks": [
+      "PDF introduction: minimal Linux guest configuration; these are historical system results, not Locus measurements.",
+      "Section 4.1 describes MicroManager's pre-booted pool; section 5.2 measures memory overhead."
+    ],
+    "http_get": {
+      "id": "firecracker-paper",
+      "url": "https://files.usenix.org/s3fs-public/cdn/nsdi20-paper-agache.pdf",
+      "status": 200,
+      "date": "2026-12-11",
+      "fetched_at": "2026-12-11T07:46:25.504939Z",
+      "sha256": "05EB1DC65D9F17409EC9A293F420125C4350BF953271C9D20590B3A21900C820"
+    },
+    "method": "GET",
+    "snapshot_sha256": "05eb1dc65d9f17409ec9a293f420125c4350bf953271c9d20590b3a21900c820"
+  },
+  {
+    "id": "wasm",
+    "title": "Bringing the Web up to Speed with WebAssembly",
+    "authors": [
+      "Alon Zakai",
+      "Andreas Haas",
+      "Andreas Rossberg",
+      "Ben Titzer",
+      "Dan Gohman",
+      "Derek Schuff",
+      "JF Bastien",
+      "Luke Wagner",
+      "Michael Holman"
+    ],
+    "venue": "ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)",
+    "year": 2017,
+    "literal_excerpts": [
+      "low to no-overhead safe execution"
+    ],
+    "checks": [
+      "Names match the verified Google Research publication page, including the displayed shortened Ben Titzer and Derek Schuff.",
+      "Abstract describes formal semantics, validation/compilation and Web API interoperability."
+    ],
+    "http_get": {
+      "id": "wasm",
+      "url": "https://research.google/pubs/bringing-the-web-up-to-speed-with-webassembly/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:31.0453572Z",
+      "date": "2026-12-11",
+      "title": "Bringing the Web up to Speed with WebAssembly",
+      "sha256": "7933E1A387D433C5E0A62D2D90DB15BA22C95CD5E0CE9C35FB29FFE87923297C",
+      "bytes": 146899
+    },
+    "method": "GET",
+    "snapshot_sha256": "7933e1a387d433c5e0a62d2d90db15ba22c95cd5e0ce9c35fb29ffe87923297c"
+  },
+  {
+    "id": "pyodide",
+    "title": "Pyodide: Bringing the scientific Python stack to the browser",
+    "authors": [
+      "Michael Droettboom"
+    ],
+    "venue": "Mozilla Hacks",
+    "publication_date": "2019-04-16",
+    "literal_excerpts": [
+      "interactive visualizations don’t have to communicate over a network to reprocess and redisplay their data"
+    ],
+    "checks": [
+      "Visible byline Michael Droettboom and posted April 16, 2019.",
+      "Article describes CPython compiled through Emscripten and scientific packages in-browser; local visualization avoids remote-kernel network latency.",
+      "Historical Python benchmarks vary by workload; the document makes no universal near-native Python speed claim."
+    ],
+    "http_get": {
+      "id": "pyodide",
+      "url": "https://hacks.mozilla.org/2019/04/pyodide-bringing-the-scientific-python-stack-to-the-browser/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:43:15.0260453Z",
+      "date": "2026-12-11",
+      "title": "Pyodide: Bringing the scientific Python stack to the browser - Mozilla Hacks - the Web developer blog",
+      "bytes": 71521
+    },
+    "method": "GET",
+    "snapshot_sha256": "1cb53a5737e9399b0b01dc710be48e3ab103c5be88bb1307413b347f42846d14"
+  },
+  {
+    "id": "workers-wasm",
+    "title": "WebAssembly on Cloudflare Workers",
+    "authors": [
+      "Kenton Varda"
+    ],
+    "venue": "Cloudflare Blog",
+    "publication_date": "2018-10-01",
+    "literal_excerpts": [
+      "WASM code is securely sandboxed, just like JavaScript."
+    ],
+    "checks": [
+      "Visible byline Kenton Varda and October 1, 2018.",
+      "Browser compilation-target reuse and Wasm execution on Workers are described; this is portable Wasm deployment evidence, not a client-offload cost benchmark."
+    ],
+    "http_get": {
+      "id": "workers-wasm",
+      "url": "https://blog.cloudflare.com/webassembly-on-cloudflare-workers/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:43:16.483082Z",
+      "date": "2026-12-11",
+      "title": "WebAssembly on Cloudflare Workers | Cloudflare Blog",
+      "bytes": 289840
+    },
+    "method": "GET",
+    "snapshot_sha256": "c0da8d45acf92d0e528687d19839af5bb5b9850792d6eacac003b8da4d75bade"
+  },
+  {
+    "id": "e2b",
+    "title": "Pricing | E2B — The AI Agent Cloud",
+    "publisher": "E2B",
+    "authors": [],
+    "literal_excerpts": [
+      "1 Hobby / Pro $0.000014/s",
+      "1 Hobby / Pro $0.0000045/s"
+    ],
+    "verified_fields": {
+      "vcpu_second_usd": "0.000014",
+      "gib_second_usd": "0.0000045",
+      "pro_month_usd": "150"
+    },
+    "checks": [
+      "Rates occur in vCPU and Memory (GiB) pricing-guide rows.",
+      "Running sandboxes are charged per second; selected model shape is 1 vCPU and 1 GiB.",
+      "Public page lists plan/concurrency fees and default resources separately."
+    ],
+    "http_get": {
+      "id": "e2b",
+      "url": "https://e2b.dev/pricing",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:31.7293289Z",
+      "date": "2026-12-11",
+      "title": "Pricing | E2B — The AI Agent Cloud",
+      "sha256": "FA906FF6C255E9A4CE1553B5E0FD9AB07D92F8BF4E61D8AE4ABA812C986909FC",
+      "bytes": 240181
+    },
+    "method": "GET",
+    "snapshot_sha256": "fa906ff6c255e9a4ce1553b5e0fd9ab07d92f8bf4e61d8ae4aba812c986909fc"
+  },
+  {
+    "id": "modal",
+    "title": "Pricing: Pay per second for GPUs and CPUs | Modal",
+    "publisher": "Modal",
+    "authors": [],
+    "literal_excerpts": [
+      "Sandboxes are billed at non-preemptible rates of 3x list price.",
+      "max(request, usage)"
+    ],
+    "verified_fields": {
+      "sandbox_physical_core_second_usd": "0.00003942",
+      "sandbox_gib_second_usd": "0.00000667",
+      "minimum_physical_cores": "0.125",
+      "minimum_mib": "128",
+      "physical_core_vcpu_equivalent": "2",
+      "starter_month_usd": "0",
+      "team_month_usd": "250"
+    },
+    "checks": [
+      "Use the Sandbox non-preemptible section, not the cheaper default Function prices.",
+      "FAQ says to estimate average cores/GiB and use max(request, usage).",
+      "Model uses 0.5 physical core active, minimum 0.125 idle, mean resident memory 1 GiB throughout; peak resources are not reserved."
+    ],
+    "http_get": {
+      "id": "modal",
+      "url": "https://modal.com/pricing",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:33.9003326Z",
+      "date": "2026-12-11",
+      "title": "Pricing: Pay per second for GPUs and CPUs | Modal",
+      "sha256": "B7027E547CA4B6143FFD141C2E36A78E6119DF8472DC8E14627006B409A13F30",
+      "bytes": 418505
+    },
+    "method": "GET",
+    "snapshot_sha256": "b7027e547ca4b6143ffd141c2e36a78e6119df8472dc8e14627006b409a13f30"
+  },
+  {
+    "id": "fargate",
+    "title": "AWS Fargate Pricing",
+    "publisher": "Amazon Web Services",
+    "authors": [],
+    "literal_excerpts": [
+      "CPU cost: $0.000011244 per vCPU second",
+      "memory cost: $0.000001235 per GB per second",
+      "1-minute minimum"
+    ],
+    "verified_fields": {
+      "linux_x86_us_east_n_virginia_vcpu_second_usd": "0.000011244",
+      "memory_gb_second_usd": "0.000001235",
+      "gb_bytes": "1073741824",
+      "linux_minimum_seconds": "60",
+      "included_ephemeral_gb": "20"
+    },
+    "checks": [
+      "Pricing Example 1 explicitly names Linux/X86 and US East (N. Virginia).",
+      "Duration starts at image download, rounded up to whole seconds with one-minute Linux minimum.",
+      "Example 1 uses 1 vCPU and 2 GB memory; model omits chargeable extra ephemeral storage."
+    ],
+    "http_get": {
+      "id": "fargate",
+      "url": "https://aws.amazon.com/fargate/pricing/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:35.061518Z",
+      "date": "2026-12-11",
+      "title": "AWS Fargate Pricing ",
+      "sha256": "4C0BD2D39F2FEE579AD66A139E28BA4113E95245B9C96BF7A937DE88BC6FF9E4",
+      "bytes": 374841
+    },
+    "method": "GET",
+    "snapshot_sha256": "4c0bd2d39f2fee579ad66a139e28ba4113e95245b9c96bf7a937de88bc6ff9e4"
+  },
+  {
+    "id": "cf-containers",
+    "title": "Pricing · Cloudflare Containers docs",
+    "publisher": "Cloudflare",
+    "authors": [],
+    "literal_excerpts": [
+      "Memory and disk usage are based on the provisioned resources",
+      "CPU usage is based on active usage only."
+    ],
+    "verified_fields": {
+      "active_vcpu_second_usd": "0.000020",
+      "provisioned_gib_second_usd": "0.0000025",
+      "provisioned_disk_gb_second_usd": "0.00000007",
+      "quantum_ms": "10",
+      "standard_2_vcpu": "1",
+      "standard_2_gib": "6",
+      "standard_2_disk_gb": "12",
+      "included_gib_hours": "25",
+      "included_vcpu_minutes": "375",
+      "included_disk_gb_hours": "200",
+      "paid_account_month_usd": "5"
+    },
+    "checks": [
+      "Rates and instance-type table verified; standard-2 is used rather than an invented 1-vCPU/1-GiB shape.",
+      "Model CPU is 1 vCPU active, 0 idle; provisioned memory/disk persist through keepalive.",
+      "Worker and Durable Object usage are billed separately; main table is gross container resource subtotal before allowances."
+    ],
+    "http_get": {
+      "id": "cf-containers",
+      "url": "https://developers.cloudflare.com/containers/pricing/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:36.3206456Z",
+      "date": "2026-12-11",
+      "title": "Pricing · Cloudflare Containers docs",
+      "sha256": "C31B896C3CD6B5A23724ACCBDAD2FB475A153D5332D6736D19B8EA1C3E6FEC74",
+      "bytes": 108557
+    },
+    "method": "GET",
+    "snapshot_sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74"
+  },
+  {
+    "id": "cf-workers-pricing",
+    "title": "Pricing · Cloudflare Workers docs",
+    "publisher": "Cloudflare",
+    "authors": [],
+    "literal_excerpts": [
+      "10 million included per month +$0.30 per additional million",
+      "30 million CPU milliseconds included per month"
+    ],
+    "verified_fields": {
+      "paid_account_month_usd": "5",
+      "included_requests": "10000000",
+      "usd_per_additional_million_requests": "0.30",
+      "included_cpu_ms": "30000000",
+      "usd_per_additional_million_cpu_ms": "0.02"
+    },
+    "checks": [
+      "Workers Standard pricing table and Pages Functions billing note verified.",
+      "One dynamic request per action and 5 CPU-ms/request are model assumptions, not observed Locus metrics.",
+      "The illustrative plain-Worker relay has no paid Durable Object usage."
+    ],
+    "http_get": {
+      "id": "cf-workers-pricing",
+      "url": "https://developers.cloudflare.com/workers/platform/pricing/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:37.4287428Z",
+      "date": "2026-12-11",
+      "title": "Pricing · Cloudflare Workers docs",
+      "sha256": "716D6E4E5D9A92204957180D95AA08A390B72C40576785ED0F97136546FD49E4",
+      "bytes": 282187
+    },
+    "method": "GET",
+    "snapshot_sha256": "716d6e4e5d9a92204957180d95aa08a390b72c40576785ed0f97136546fd49e4"
+  }
+]
