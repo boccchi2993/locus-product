@@ -157,7 +157,9 @@ var LocusProjector = (function () {
         push(conv, { kind: 'warning', code: event.code || null, message: event.message || '' });
         break;
       case 'error':
-        push(conv, { kind: 'error', code: event.code || null, message: event.message || '' });
+        push(conv, { kind: 'error', code: event.code || null, message: event.message || '',
+          ...(event.modelFailure && { modelFailure: event.modelFailure }),
+        });
         break;
       case 'task_end': {
         const reason = pausedTaskReason(event.reason);

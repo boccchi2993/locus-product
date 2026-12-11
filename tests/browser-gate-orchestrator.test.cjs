@@ -315,7 +315,7 @@ tests.push(['registry: default suite list (14 original + review-round + P2 setti
   const expected = [
     'e2e-ui.cjs',
     'e2e-capability-ui.cjs',
-    'e2e-responsive.cjs', 'e2e-grep.cjs', 'e2e-approval.cjs',
+    'e2e-responsive.cjs', 'e2e-mobile-layout.cjs', 'e2e-grep.cjs', 'e2e-approval.cjs',
     'e2e-network.cjs', 'e2e-capabilities.cjs', 'e2e-image.cjs',
     'e2e-skill-instances.cjs', 'e2e-persistence.cjs', 'e2e-wire.cjs',
     'e2e-output-budget-wire.cjs',

@@ -484,7 +484,7 @@ function harnessDeclarationVariant({ capabilityPackages = true } = {}) {
         acceptErr && String(acceptErr));
       const updated = await recordOf(sharedPersistence, CAP_ID);
       const bodyHasChangelog = !!updated && typeof updated.body === 'string'
-        && updated.body.includes('导入时内容与元文件不一致，用户确认接受：skills/skill-a/SKILL.md');
+        && updated.body.includes('The user accepted discrepancies in these files during import: skills/skill-a/SKILL.md');
       check('CI5 record body carries the accepted-mismatch changelog line',
         bodyHasChangelog && updated.digest !== originalDigest && updated.verification === 'ok',
         JSON.stringify({ digestChanged: updated && updated.digest !== originalDigest }));
@@ -616,7 +616,7 @@ function harnessDeclarationVariant({ capabilityPackages = true } = {}) {
       && verify.missing.length === 0 && verify.extra.length === 0 && verify.mismatched.length === 0,
       JSON.stringify(verify));
     check('CI9 body carries the accepted-mismatch changelog line',
-      !!record && record.body.includes('导入时内容与元文件不一致，用户确认接受：skills/skill-a/SKILL.md'));
+      !!record && record.body.includes('The user accepted discrepancies in these files during import: skills/skill-a/SKILL.md'));
   }
 
   // ---------- CI10. same id+version+content ----------

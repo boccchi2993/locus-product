@@ -35,7 +35,7 @@
            blocks become a live block (copy button, raw text via text
            interpolation) and sandbox: file links become FileCards.
            Under the task's LAST assistant message the files written
-           during the task (if any) render as the 本次生成的文件 row. -->
+           during the task (if any) render as the Files created in this task row. -->
       <div v-else-if="item.kind === 'assistant'" class="item item-assistant">
         <div class="assistant-text">
           <div v-if="item.partial" class="stream-text">{{ item.content }}</div>
@@ -60,17 +60,17 @@
             class="task-files"
             data-testid="task-output-files"
           >
-            <span class="task-files-label">本次生成的文件</span>
+            <span class="task-files-label">Files created in this task</span>
             <FileCard v-for="f in taskOutputFiles(item)" :key="f" :path="f" />
           </div>
         </div>
       </div>
 
       <div v-else-if="item.kind === 'warning'" class="item item-warning">
-        <span class="state-glyph">!</span>{{ item.message }}
+        <span class="state-glyph">!</span>{{ taskNoticeMessage(item) }}
       </div>
       <div v-else-if="item.kind === 'error'" class="item item-error">
-        <span class="state-glyph">×</span>{{ item.message }}
+        <span class="state-glyph">×</span>{{ taskNoticeMessage(item) }}
       </div>
     </template>
 
@@ -92,7 +92,7 @@
       </div>
       <button class="rail-btn primary" type="button" data-testid="timeline-resume"
         aria-label="Continue paused task" :disabled="store.busy || store.cancelling"
-        @click="resumePausedTask(conversation.id)">Continue / 继续执行</button>
+        @click="resumePausedTask(conversation.id)">Continue</button>
     </div>
   </div>
 </template>
@@ -106,7 +106,7 @@ import FileCard from './FileCard.vue';
 import { LocusMarkdown } from '../ui/markdown.js';
 import { store, resumePausedTask } from '../ui/store.js';
 import { splitMentionFragments } from '../ui/mentions.js';
-import { pausedTaskMessage } from '../ui/timeline-presentation.js';
+import { pausedTaskMessage, taskNoticeMessage } from '../ui/timeline-presentation.js';
 
 const props = defineProps({ conversation: { type: Object, required: true } });
 const stream = computed(() => store.stream.conversationId === props.conversation.id ? store.stream : null);

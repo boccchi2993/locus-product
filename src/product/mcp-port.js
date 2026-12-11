@@ -9,7 +9,7 @@
 //                 start) with LIVE states read at call time. A server is
 //                 only ever reported 'connected' when its durable
 //                 connection record still matches the CURRENT declaration
-//                 (§5.6.3 — "以确认时为准" re-checked on every read, not
+//                 (§5.6.3 — confirmed configuration re-checked on every read, not
 //                 just at connect time); legacy entries (no endpoint)
 //                 are unavailable (no-endpoint) and never connectable.
 //    setState() → the client's result-triggered transitions (§5.3),

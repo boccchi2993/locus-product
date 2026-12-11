@@ -9,7 +9,7 @@
 //   fenced code block (+Copy), ordered list, GFM table, http link,
 //   javascript: literal, sandbox: cards (existing file / missing file),
 //   the global import confirm dialog over a REAL package (Cancel), and
-//   the 本次生成的文件 row with sandbox dedupe.
+//   the Files created in this task row with sandbox dedupe.
 // Phase 2 (390×844): wide table + long code line + file cards must not
 //   widen the page (no horizontal document scroll).
 //
@@ -139,7 +139,7 @@
       check('R11 card Download present and enabled', !!cardDl && !cardDl.disabled);
       const missing = lastItem.querySelector('[data-testid="file-missing-' + TID('/mnt/download/ghost.txt') + '"]');
       check('R12 missing file degrades to grey non-clickable text',
-        !!missing && missing.textContent.includes('文件不存在:/mnt/download/ghost.txt')
+        !!missing && missing.textContent.includes('File not found: /mnt/download/ghost.txt')
         && !missing.querySelector('button'),
         missing && missing.textContent.slice(0, 120));
       check('R13 missing file has no card with actions',
@@ -169,7 +169,7 @@
         !$('[data-testid="capability-import-dialog"]')
         && (L.store.capabilities || []).every((c) => c.id !== 'render-cap'));
 
-      // ---------- task 2: writes during the task → 本次生成的文件 row ----------
+      // ---------- task 2: writes during the task → Files created in this task row ----------
       window.__e2eReplies.push(
         { content: '```json\n{"tool": "bash", "input": "produce files"}\n```' },
         {
@@ -193,10 +193,10 @@
         && !!$('.item-assistant [data-testid="file-card-' + TID('/mnt/download/out-linked.txt') + '"]'));
       const rowAppeared = await waitFor(() => {
         const r = $('.item-assistant [data-testid="task-output-files"]');
-        return r && r.textContent.includes('本次生成的文件');
+        return r && r.textContent.includes('Files created in this task');
       }, 4000);
       const row = $('.item-assistant [data-testid="task-output-files"]');
-      check('R20 本次生成的文件 row under the LAST assistant message',
+      check('R20 Files created in this task row under the LAST assistant message',
         rowAppeared && row.closest('.item-assistant') === $$('.item-assistant').pop(),
         row && row.textContent.slice(0, 120));
       check('R21 row holds the two unlinked files as cards',
