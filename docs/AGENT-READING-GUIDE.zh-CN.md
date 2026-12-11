@@ -270,11 +270,16 @@ export async function runHeadless(userText, { onEvent = console.log,
       onEvent(event); // Includes tool_call, tool_result, assistant_text, task_end.
     },
   });
+  const throwIfAborted = () => {
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
+  };
   const cancel = () => agent.cancel();
   signal?.addEventListener('abort', cancel, { once: true });
   try {
-    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-    if (await filesystem.exists(outputPath)) throw new Error('Output path already exists');
+    throwIfAborted();
+    const outputExists = await filesystem.exists(outputPath);
+    throwIfAborted(); // No await between this check and starting the task.
+    if (outputExists) throw new Error('Output path already exists');
     await agent.run(userText + '\nRequired output file: ' + outputPath, { workspace: filesystem });
     if (reason !== 'completed') throw new Error('Agent ended: ' + reason);
     if (!(await filesystem.exists(outputPath))) throw new Error('Missing task output: ' + outputPath);
