@@ -40,28 +40,61 @@ const LEGACY_TASK_NOTICES = {
   task_aftermath_failed: 'A follow-up step failed after the task ended.',
 };
 
-export function taskNoticeMessage({ code, message = '' }) {
-  if (!HAN.test(message)) return message;
+const LEGACY_MODEL_REQUEST_PREFIX = "\u6a21\u578b\u8c03\u7528\u5931\u8d25: ";
+const LEGACY_NO_VISIBLE_TEXT = "\u54cd\u5e94\u4e2d\u6ca1\u6709\u53ef\u89c1\u6587\u672c\u5185\u5bb9\uff08";
+const LEGACY_BUDGET_LIMIT = "\u5df2\u8fbe\u5230\u672c\u4efb\u52a1\u7684\u5de5\u5177\u8c03\u7528\u4e0a\u9650\uff08";
+const LEGACY_MODEL_ERRORS = new Map([
+  ["\u54cd\u5e94\u4e0d\u662f JSON", "The provider response was not valid JSON."],
+  ["\u54cd\u5e94\u683c\u5f0f\u4e0d\u7b26\u5408\u9884\u671f", "The provider returned an unexpected response format."],
+  ["\u54cd\u5e94\u4e2d\u6ca1\u6709\u53ef\u89c1\u6587\u672c\u5185\u5bb9", "The provider returned no visible text."],
+  ["\u6a21\u578b\u5728\u751f\u6210\u53ef\u89c1\u56de\u7b54\u524d\u8fbe\u5230 token \u4e0a\u9650\uff08finish_reason: length\uff09", "The model reached its output limit before returning visible text."],
+  ["\u6a21\u578b\u5728\u751f\u6210\u53ef\u89c1\u56de\u7b54\u524d\u8fbe\u5230 token \u4e0a\u9650\uff08stop_reason: max_tokens\uff09", "The model reached its output limit before returning visible text."],
+  ["\u8fde\u63a5\u5931\u8d25", "Could not connect to the provider."],
+]);
+
+export function taskNoticeMessage({ kind, code, message = '', modelFailure }) {
+  if (Object.hasOwn(LEGACY_TASK_NOTICES, code)) return LEGACY_TASK_NOTICES[code];
   if (code === 'model_call_failed') {
-    const detail = message.replace(/^[\p{Script=Han}]+:\s*/u, '');
-    return 'Model request failed: ' + modelErrorMessage(detail);
+    const legacyPrefix = message.startsWith(LEGACY_MODEL_REQUEST_PREFIX);
+    const detail = legacyPrefix ? message.slice(LEGACY_MODEL_REQUEST_PREFIX.length) : message;
+    if (!modelFailure && !legacyPrefix && !HAN.test(detail)) return detail;
+    return 'Model request failed. ' + modelErrorMessage({ ...modelFailure, message: detail });
   }
   if (code === 'budget_exhausted') {
-    const limit = message.match(/\d+/)?.[0];
-    const count = limit ? ' of ' + limit + ' calls' : '';
+    const legacyLimit = message.startsWith(LEGACY_BUDGET_LIMIT)
+      ? message.slice(LEGACY_BUDGET_LIMIT.length).match(/^\d+(?= )/)?.[0]
+      : null;
+    const count = legacyLimit ? ' of ' + legacyLimit + ' calls' : '';
     return 'The task reached its tool call limit' + count + '. Select Continue to resume, or raise the limit in Settings.';
   }
-  return Object.hasOwn(LEGACY_TASK_NOTICES, code) ? LEGACY_TASK_NOTICES[code] : message;
+  if (!HAN.test(message)) return message;
+  return kind === 'error' ? 'An error occurred while running the task.' : 'The task reported an unspecified issue.';
 }
 
-export function modelErrorMessage(message) {
-  const limit = message.match(/\uff08[\p{Script=Han}]+\s+max_tokens=(\d+)[^\uff09]*\uff09$/u);
-  if (limit) {
-    const detail = message.slice(0, limit.index);
-    return modelErrorMessage(detail) + ' Try lowering Max output tokens (currently ' + limit[1] + ') in Settings.';
+export function modelErrorMessage({ name, status, message = '' } = {}) {
+  // Historical Harness events contain only a message. Accept an explicit
+  // HTTP status at the start of that text without classifying its prose.
+  const structuredStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
+  const legacyHttp = !name || name === 'HttpError' || structuredStatus !== null
+    ? message.match(/^HTTP ([1-5]\d{2})(?=$|[\s:,\uff0c.\uff08])/) : null;
+  const httpStatus = structuredStatus ?? (legacyHttp ? Number(legacyHttp[1]) : null);
+  if (httpStatus) {
+    if (name === 'BodyReadError') return 'Could not read the provider response after HTTP ' + httpStatus + '.';
+    const detail = message.slice(legacyHttp?.[0].length ?? 0).replace(/^[\s:,\uff0c.]+/, '');
+    const summary = 'The provider returned HTTP ' + httpStatus + '.';
+    return detail && !HAN.test(detail) ? summary + ' ' + detail : summary;
   }
-  if (!HAN.test(message)) return message;
-  if (/max_tokens|finish_reason: length/.test(message)) return 'The model reached its output limit before returning a visible answer.';
-  if (/\bJSON\b/.test(message)) return 'The provider response was not valid JSON.';
-  return 'The provider could not return a usable response. Check the model and endpoint in Settings.';
+  // The current adapters use ParseError for both built-in and provider
+  // messages. Only exact built-in strings carry specific meanings here.
+  if (!name || name === 'ParseError' || name === 'Error') {
+    const known = LEGACY_MODEL_ERRORS.get(message);
+    if (known) return known;
+    if (message.startsWith(LEGACY_NO_VISIBLE_TEXT)
+      && /^(?:finish_reason|stop_reason): [a-z][a-z0-9_]*\uff09$/.test(message.slice(LEGACY_NO_VISIBLE_TEXT.length))) {
+      return 'The provider returned no visible text.';
+    }
+  }
+  if (name === 'TimeoutError') return 'The model request timed out.';
+  if (message && !HAN.test(message)) return message;
+  return 'The model request could not be completed.';
 }

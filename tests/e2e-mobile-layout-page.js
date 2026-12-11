@@ -16,6 +16,9 @@
   const reportName = 'project-status-' + 'draft-'.repeat(12) + '.docx';
   const fixtureTitle = 'Demo: Draft a Word report for the quarterly planning meeting '.repeat(3);
   let approvalDecision;
+  let sendRequest;
+  const packageBytes = Uint8Array.from(atob(window.__layoutPackage64), (char) => char.charCodeAt(0));
+  window.__layoutReportName = reportName;
 
   const catalogUrl = 'https://raw.githubusercontent.com/boccchi2993/locus-example-capabilities/main/catalog.json';
   const releaseBase = 'https://github.com/boccchi2993/locus-example-capabilities/releases/download/';
@@ -30,6 +33,66 @@
   const fetch = window.fetch.bind(window);
   window.fetch = (resource, options) =>
     resource === catalogUrl ? Promise.resolve(Response.json(catalog)) : fetch(resource, options);
+
+  async function verifyDisclosure(details, body, label, check, ready = () => true) {
+    const summary = details.querySelector('summary');
+    const closedHeight = details.getBoundingClientRect().height;
+    check(label + ' starts folded', !details.open && !body.checkVisibility());
+    summary.click();
+    await until(() => details.open && ready());
+    const openHeight = details.getBoundingClientRect().height;
+    check(label + ' expands its painted content', body.checkVisibility() && openHeight > closedHeight,
+      { openHeight, closedHeight });
+    summary.click();
+    await until(() => !details.open);
+    const foldedHeight = details.getBoundingClientRect().height;
+    check(label + ' folds closed again', foldedHeight <= closedHeight + 1,
+      { foldedHeight, closedHeight });
+  }
+
+  async function verifyModelErrors({ actions, store, check, until }) {
+    const hooks = window.__LOCUS_HOOKS__;
+    const previous = hooks.modelClient;
+    delete hooks.modelClient;
+    actions.closeDrawers();
+    Object.assign(store.settings, {
+      apiKey: 'TEST-ONLY-HTTP-COPY', remember: false, apiBase: 'https://models.example.test/v1',
+      model: 'fixture', dialect: 'openai', maxTokens: 123,
+    });
+    actions.applySettings();
+    let requests = 0;
+    try {
+      const cases = [
+        ['request JSON', '\u004aSON \u8bf7\u6c42\u683c\u5f0f\u9519\u8bef'],
+        ['unsupported max_tokens', '\u4e0d\u652f\u6301 max_tokens \u53c2\u6570'],
+      ];
+      for (const [label, message] of cases) {
+        actions.setProductModelTransport(async () => {
+          requests++;
+          return Response.json({ error: { message, type: 'invalid_request_error' } }, { status: 400 });
+        });
+        store.settingsOpen = true;
+        await until(() => $('[data-testid="settings-test-connection"]'));
+        $('[data-testid="settings-test-connection"]').click();
+        await until(() => !store.settingsTesting && $('.settings-result'));
+        check(label + ' Settings preserves HTTP 400', $('.settings-result').textContent.trim() ===
+          'Connection failed: The provider returned HTTP 400.', $('.settings-result').textContent.trim());
+        store.settingsOpen = false;
+        actions.newTask();
+        await actions.submit('Check the report model');
+        await until(() => $('.item-error'));
+        const error = actions.activeConversation.value.items.find((item) => item.code === 'model_call_failed');
+        check(label + ' Timeline preserves structured HTTP 400',
+          error?.modelFailure?.status === 400 && $('.item-error').textContent.includes('Model request failed. The provider returned HTTP 400.'),
+          { status: error?.modelFailure?.status, text: $('.item-error').textContent.trim() });
+      }
+      check('Settings and Timeline used only the deterministic fixture transport', requests === 4, requests);
+    } finally {
+      hooks.modelClient = previous;
+      actions.setProductModelTransport(null);
+      store.settingsOpen = false;
+    }
+  }
 
   function rect(el) {
     const { x, y, width, height } = el.getBoundingClientRect();
@@ -111,6 +174,13 @@
       hit('settings close stays pinned', $('[data-testid="settings-close"]'), 44);
       hit('settings Done stays pinned', $('[data-testid="settings-done"]'), 44);
       body.scrollTop = 0;
+    } else if (scene === 'settings-done') {
+      store.settingsOpen = true;
+      await until(() => $('.settings-body'));
+      store.settings.maxTokens = 128;
+      $('.settings-body').scrollTop = $('.settings-body').scrollHeight;
+      await wait(75);
+      hit('Settings Done is reachable at the end of the scroll', $('[data-testid="settings-done"]'), 44);
     } else if (scene === 'official-catalog') {
       store.settingsOpen = true;
       await until(() => $('.official-catalog'));
@@ -160,6 +230,16 @@
       hit('import Cancel stays pinned', $('[data-testid="capability-import-cancel"]'), 40);
       hit('import Confirm stays pinned', $('[data-testid="capability-import-confirm"]'), 40);
       if (body) body.scrollTop = 0;
+    } else if (scene === 'import-confirm') {
+      store.settingsOpen = false;
+      await actions.beginCapabilityImportFromBytes(packageBytes, 'layout-word-demo.locus');
+      await until(() => $('[data-testid="capability-import-confirm"]'));
+      check('real package inspection reached confirmation',
+        store.capabilityImport?.summary?.id === 'layout-word-demo' && store.capabilityImport.summary.kind === 'new');
+      if (innerWidth === 375 || innerWidth >= 700) {
+        await verifyDisclosure($('.capability-import-body-wrap'), $('.capability-import-body'), 'package content', check);
+      }
+      hit('valid archive Confirm', $('[data-testid="capability-import-confirm"]'), innerWidth < 700 ? 40 : 0);
     } else if (scene === 'timeline') {
       if (store.capabilityImport) actions.cancelCapabilityImport();
       window.__e2eReplies.push(
@@ -193,6 +273,7 @@
       conversation.pausedTask = { reason: 'budget_exhausted' };
       await until(() => $('[data-testid="timeline-resume"]'));
       await show($('[data-testid="timeline-resume"]'), 'Continue', 40);
+      window.__e2eReplies.push({ content: 'The paused report review continued.' });
       const input = $('.composer-input');
       input.value = 'Review the Word report';
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -208,6 +289,19 @@
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await vfs.write('/mnt/download/' + reportName, 'Demo layout fixture');
       await actions.refreshArtifacts();
+    } else if (scene === 'send') {
+      const input = $('.composer-input');
+      input.value = 'Review the report outline';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      window.__e2eReplies.push((body, options) => new Promise((resolve, reject) => {
+        sendRequest = body;
+        options.signal.addEventListener('abort', () => reject(Object.assign(new Error('Stopped'), { name: 'AbortError' })), { once: true });
+      }));
+      await wait(75);
+      composer('.send-btn');
+    } else if (scene === 'stop') {
+      await until(() => store.busy && sendRequest && $('.cancel-btn'));
+      composer('.cancel-btn');
     } else if (scene === 'approval') {
       const conversation = actions.activeConversation.value;
       conversation.runState = 'idle';
@@ -255,6 +349,79 @@
       const artifact = $$('.artifact-row').find((el) => el.textContent.includes(reportName));
       if (artifact) await show(artifact.querySelector('.artifact-download'), 'artifact Download', 40);
       else check('artifact Download', false, 'missing');
+    } else if (scene === 'disclosures') {
+      store.settingsOpen = true;
+      await until(() => $('.settings-advanced'));
+      const advanced = $('.settings-advanced');
+      const field = $('#set-max-tokens');
+      await show(advanced.querySelector('summary'), 'Advanced summary', innerWidth < 700 ? 36 : 0);
+      await verifyDisclosure(advanced, field, 'Advanced', check);
+      const catalogDetails = $('.official-catalog');
+      await verifyDisclosure(catalogDetails, $('.official-catalog-body'), 'official catalog', check,
+        () => !!$('.official-catalog .capability-item'));
+      $('.settings-body').scrollTop = 0;
+    } else if (scene === 'import-branches') {
+      store.settingsOpen = false;
+      const cancel = '[data-testid="capability-import-cancel"]';
+      await actions.beginCapabilityImportFromBytes(new TextEncoder().encode('Plain text report note'), 'report-note.locus');
+      await until(() => $('[data-testid="capability-import-diagnostics"]'));
+      hit('unrecognized file Close', $(cancel));
+      check('diagnostic does not offer Confirm', !$('[data-testid="capability-import-confirm"]'));
+      $(cancel).click();
+      await until(() => !store.capabilityImport);
+
+      await actions.beginCapabilityImportFromBytes(packageBytes, 'layout-word-demo.locus');
+      await until(() => $('.capability-import-dialog'));
+      check('same version closes without offering Confirm', store.capabilityImport?.summary?.kind === 'same'
+        && !$('[data-testid="capability-import-confirm"]'));
+      hit('already installed Close', $(cancel));
+      $(cancel).click();
+      await until(() => !store.capabilityImport);
+
+      store.capabilityImport = { commit: { id: 'layout-word-demo' }, connectStep: true };
+      await until(() => $('[data-testid="capability-import-skip"]'));
+      hit('connection step Skip', $('[data-testid="capability-import-skip"]'));
+      hit('connection step Connect', $('[data-testid="capability-import-connect"]'));
+      $('[data-testid="capability-import-skip"]').click();
+      await until(() => !store.capabilityImport);
+
+      store.capabilityImport = { commit: { id: 'layout-word-demo',
+        enableError: ('The report outline could not be enabled. ' + digest + '\n').repeat(30) } };
+      await until(() => $('[data-testid="capability-import-enable-error"]'));
+      const body = $('.capability-import-content');
+      body.scrollTop = body.scrollHeight;
+      check('enable failure wraps and scrolls within the dialog', body.scrollTop > 0 && body.scrollWidth <= body.clientWidth,
+        { scrollTop: body.scrollTop, scrollWidth: body.scrollWidth, clientWidth: body.clientWidth });
+      hit('enable failure Close remains visible', $(cancel));
+    } else if (scene === 'file-delivery') {
+      store.settingsOpen = false;
+      if (store.capabilityImport) actions.cancelCapabilityImport();
+      actions.newTask();
+      const linked = '/mnt/download/report-outline.txt';
+      const extra = '/mnt/download/report-notes.txt';
+      const missing = '/mnt/download/report-review.txt';
+      window.__e2eToolExecutor = async () => {
+        await vfs.write(linked, 'A sample report outline');
+        await vfs.write(extra, 'A sample note');
+        return { success: true, exitCode: 0, output: 'Wrote the outline and notes.' };
+      };
+      window.__e2eReplies.push(
+        { content: '\x60\x60\x60json\n{"tool":"bash","input":"printf demo"}\n\x60\x60\x60' },
+        { content: 'Open the [outline](sandbox:' + linked + ') or the [review](sandbox:' + missing + ').' },
+      );
+      await actions.submit('Prepare a sample outline and notes');
+      const missingCard = () => $('.file-card-missing');
+      const files = () => $('[data-testid="task-output-files"]');
+      await until(() => missingCard() && files() && $('.file-card[data-state="ok"]'));
+      const card = $$('[data-state="ok"].file-card').find((el) => el.textContent.includes('report-outline.txt'));
+      check('existing sandbox link shows a file card and Download', !!card?.querySelector('button'));
+      check('missing sandbox link shows English copy without an action',
+        missingCard().textContent.trim() === 'File not found: ' + missing && !missingCard().querySelector('button'));
+      check('task output row lists new files once and uses English copy',
+        files().querySelector('.task-files-label').textContent === 'Files created in this task'
+        && files().textContent.includes('report-notes.txt') && !files().textContent.includes('report-outline.txt'));
+    } else if (scene === 'model-errors') {
+      await verifyModelErrors({ actions, store, check, until });
     }
     check('page has no horizontal overflow',
       document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth,
@@ -266,8 +433,34 @@
   window.__mobileLayoutAfterTap = async (scene) => {
     await wait(280);
     if (scene === 'home') return store.sidebarDrawerOpen;
-    if (scene === 'settings') return !store.settingsOpen;
+    if (scene === 'settings') {
+      await until(() => !store.settingsOpen);
+      return true;
+    }
+    if (scene === 'settings-done') {
+      await until(() => !store.settingsOpen);
+      const saved = await window.__locus.persistence().loadSettings();
+      return saved.maxTokens === '128';
+    }
     if (scene === 'import') return !store.capabilityImport;
+    if (scene === 'import-confirm') {
+      await until(() => !store.capabilityImport && store.capabilityPackages.packages.some(({ id }) => id === 'layout-word-demo'));
+      return true;
+    }
+    if (scene === 'timeline') {
+      await until(() => !store.busy && actions.activeConversation.value.items.some(({ content }) => content === 'The paused report review continued.'));
+      const conversation = actions.activeConversation.value;
+      return conversation.runState === 'idle' && !conversation.pausedTask;
+    }
+    if (scene === 'send') {
+      await until(() => !!sendRequest);
+      return store.busy && actions.activeConversation.value.items.some(({ kind, content }) => kind === 'user' && content === 'Review the report outline');
+    }
+    if (scene === 'stop') {
+      await until(() => !store.busy && !store.cancelling);
+      return actions.activeConversation.value.status === 'cancelled';
+    }
+    if (scene === 'artifacts') return true;
     if (scene === 'approval') return !store.pendingApproval && (await approvalDecision).outcome === 'deny';
     return false;
   };

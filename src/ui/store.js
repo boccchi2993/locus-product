@@ -1696,6 +1696,9 @@ function productModelTransportOpts() {
 }
 
 const streamController = createStreamController({ onChange: (state) => { store.stream = state; } });
+// The Harness emits model_call_failed with text only. Bind the original
+// error metadata to the task signal while the typed error is available.
+const modelFailures = new WeakMap();
 
 function productModelClient(body, opts) {
   return createModelClient({ config: productModelConfig(), ...productModelTransportOpts() })
@@ -1723,6 +1726,12 @@ function wiredModelClient(body, opts) {
         if (identity && s) await s.registry.recordProviderRejection(identity, e && e.message);
       }
     } catch (ignored) { /* registry best-effort on the error path */ }
+    if (opts?.signal && e instanceof Error) {
+      modelFailures.set(opts.signal, {
+        name: e.name,
+        ...(Number.isInteger(e.status) && { status: e.status }),
+      });
+    }
     throw e;
   });
 }
@@ -1959,7 +1968,11 @@ function handleRuntimeEvent(event) {
   }
   const conv = store.conversations.find((c) => c.id === targetId);
   if (conv) {
-    streamController.project(conv, event, (entry) => {
+    const task = event.code === 'model_call_failed' ? taskRunner.activeTask() : null;
+    const modelFailure = task && task.id === event.taskId ? modelFailures.get(task.signal) : null;
+    if (modelFailure) modelFailures.delete(task.signal);
+    const presentationEvent = modelFailure ? { ...event, modelFailure } : event;
+    streamController.project(conv, presentationEvent, (entry) => {
       LocusProjector.projectEvent(conv, entry);
       conv.presentationSequence = (conv.presentationSequence || 0) + 1;
       PersistenceServiceInstance?.appendPresentationEvent(conv.id, conv.presentationSequence, entry)
@@ -2407,7 +2420,7 @@ export async function testConnection() {
     await persistSettingsIfNeeded();
     store.settingsResult = { ok: true, message: 'Connected — ' + productModel.model + ' via ' + productModel.dialect + ' dialect.' };
   } catch (e) {
-    store.settingsResult = { ok: false, message: 'Connection failed: ' + modelErrorMessage(e?.message || String(e)) };
+    store.settingsResult = { ok: false, message: 'Connection failed: ' + modelErrorMessage({ name: e?.name, status: e?.status, message: e?.message || String(e) }) };
   } finally {
     store.settingsTesting = false;
   }
