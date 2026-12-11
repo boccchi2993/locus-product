@@ -14,7 +14,7 @@ Locus is a **zero-install, browser-native execution sandbox and agent harness** 
 
 ### 1. Offload cloud sandbox costs for free & low-ARPU users
 Cloud micro-VMs (Firecracker, Docker, managed sandboxes) make sense for high-ARPU coding agents, not for millions of free or low-tier web users running everyday file, table, chart, and text tasks. Locus pushes lightweight execution to the client browser:
-- **Zero-MB fast path**: Pure shell and VFS operations (`ls`, `cat`, `grep`, `sed`, writing HTML/SVG/Markdown artifacts) run immediately with **0 MB** downloaded.
+- **Shell/VFS without Pyodide downloads**: Pure shell and VFS operations (`ls`, `cat`, `grep`, `sed`, writing HTML/SVG/Markdown artifacts) require **0 MB of additional Pyodide bootstrap downloads**; application code and requested assets are separate.
 - **On-demand Python**: A SHA-256-verified Pyodide runtime (`pandas`, `numpy`, plus offline capability wheels like `python-docx`, `openpyxl`, `pypdf`) boots lazily only when Python is actually executed.
 - **Data stays local**: Uploaded files, mounted folders, and durable `/home/locus` state live in the browser profile (OPFS + IndexedDB), never on a remote execution server.
 
@@ -28,11 +28,11 @@ By embedding `locus-runtime` + `locus-harness` headlessly into your web app:
 | Dimension | Cloud Micro-VM Sandbox | Locus (Browser-Native Sandbox) |
 | :--- | :--- | :--- |
 | **Per-user compute cost** | Metered per second / per container | **$0** (runs in the user's browser tab) |
-| **Cold start** | Container boot + network round-trip | **Instant** for Shell/VFS (0 MB); lazy Pyodide on first Python call |
+| **Cold start** | Container boot + network round-trip | No additional Pyodide download for Shell/VFS; lazy Pyodide on first Python call |
 | **User setup** | None (server-hosted) | **Zero install** (works in standard desktop/mobile browsers) |
 | **Privacy / locality** | User files uploaded to remote container | **Local-first** (OPFS / File System Access API stay on-device) |
 | **Security boundary** | Remote VM isolation | **Explicit Model-vs-Host boundary** (no-network CSP Python worker, approval gates, host-held credentials) |
-| **Best fit** | Heavy Linux builds, native binaries, multi-GB workloads | **80% of everyday agent work**: docs, spreadsheets, charts, HTML/SVG/MIDI artifacts, structured web/MCP tasks |
+| **Best fit** | Heavy Linux builds, native binaries, multi-GB workloads | **Everyday light agent work**: docs, spreadsheets, charts, HTML/SVG/MIDI artifacts, structured web/MCP tasks |
 
 ---
 
@@ -56,11 +56,11 @@ Underneath it, Locus is split into **four independent repositories** so you can 
 - **Native SSE streaming & clean cancellation**: Incremental text, reasoning, and tool-call streaming across OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages, relayed without whole-body buffering through Cloudflare Pages Functions (`/proxy`).
 - **One-click official capability catalog**: Install deterministic `.locus` packages (`Word Documents`, `Excel Workbooks`, `PDF Tools`, `Charts`, `Capability Authoring`, `DeepSeek Web`) with SHA-256 verification and explicit human review before activation.
 - **Self-hosted capability authoring**: Install `capability-authoring` and ask Locus to design, test, and package a brand-new `.locus` capability directly inside the browser—then inspect and import it through the same explicit trust gate as any third-party package.
-- **Host-controlled tool budgets & error circuit breaker**: Tasks start with 128 business tool calls; models can request `+64` extensions through the host-owned `renew_tool_budget` tool only when recent calls are not all failing, while 20 consecutive tool failures trigger an automatic pause.
+- **Host-controlled tool budgets & error circuit breaker**: Tasks start with 128 business tool calls; models can request `+64` extensions through the host-owned `renew_tool_budget` tool only when recent calls are not all failing, while 20 consecutive business-tool failures trigger an automatic pause.
 - **Explicit permission & credential boundaries**:
   - **Single honest security boundary** (see [DECISIONS.md D1](docs/DECISIONS.md#d1)): Model-controlled inputs/code/outputs vs. Host code.
   - **No-network Python**: Untrusted Python executes inside a strict-CSP `srcdoc` worker (`connect-src 'none'`) verified by request-counter tests.
-  - **Host-held credentials**: API keys and MCP tokens never enter VFS, Pyodide memory, tool outputs, or conversation history; credential variables are substituted by the host only when target origin/prefix bindings match.
+  - **Host-held credentials**: The credential policy excludes API keys and MCP tokens from VFS, Pyodide memory, tool outputs, and conversation history; existing canary tests check covered model-visible sinks; credential variables are substituted by the host only when target origin/prefix bindings match.
   - **Standalone MCP packages**: External integrations (such as read-only GitHub MCP) ship as installable `.locus` packages rather than hardcoded product special cases.
 
 ---
@@ -99,7 +99,7 @@ const deskDir = await root.getDirectoryHandle('agent-desk', { create: true });
 vfs.mount('/home/locus', new OPFSWorkspace(deskDir, { name: 'desk' }), 'read-write');
 vfs.mount('/mnt/download', createMemoryWorkspace({ name: 'artifacts' }), 'read-write');
 
-// Instant 0-MB shell execution (no Pyodide download required)
+// Shell execution requires no additional Pyodide download
 const out = await session.execute({
   kind: 'shell',
   input: 'echo "# Keepsake Letter" > /mnt/download/letter.md && ls /mnt/download',

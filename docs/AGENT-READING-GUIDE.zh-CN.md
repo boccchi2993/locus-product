@@ -23,14 +23,14 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行底座与编排引�
 以下各项均已在四个公开仓库的 `main` 分支落地并跑通测试与验证，不是纸面规划：
 
 1. **双层浏览器执行底座（`locus-runtime`）**
-   - **0 MB 瞬时 Shell 与虚拟文件系统（VFS）路径**：类 Linux 虚拟文件系统，支持按命名空间挂载只读/读写存储（内存 `MemoryWorkspace`、持久化 `OPFSWorkspace`、基于 File System Access API 的本地目录 `LocalDirectoryWorkspace`）与受限 Shell（`ls`、`cat`、`echo`、`grep`、`sed`、`find`、`mkdir`、管道与重定向）。纯 Shell/VFS 操作**零下载、毫秒级返回**。
+   - **无需额外 Pyodide 下载的 Shell 与虚拟文件系统（VFS）路径**：类 Linux 虚拟文件系统，支持按命名空间挂载只读/读写存储（内存 `MemoryWorkspace`、持久化 `OPFSWorkspace`、基于 File System Access API 的本地目录 `LocalDirectoryWorkspace`）与受限 Shell（`ls`、`cat`、`echo`、`grep`、`sed`、`find`、`mkdir`、管道与重定向）。纯 Shell/VFS 操作**不额外下载 Pyodide 启动资源**，应用代码与用户请求的资源另计。
    - **按需懒加载、SHA-256 校验的 Pyodide Python**：运行在严格 CSP `srcdoc` Worker 中的 Pyodide（Python 3.12 / WebAssembly），预置 `pandas`/`numpy` 并支持离线加载能力包内的第三方 wheel（`python-docx`、`openpyxl`、`pypdf`、`lxml` 等）。仅当真正执行 Python 时才按需启动，完整保留 `__file__`、`sys.argv`、顶层 `await` 与精确的非零退出码传播。
    - **独立 Grep Worker**：与 Python Worker 一同作为纯 ES 模块字符串常量从 `locus-runtime/worker-assets` 导出，无需宿主配置专用打包插件。
    - **有界网络与 MCP 运行时**：支持按 origin/prefix 严格限权的 `curl` 与 Streamable HTTP MCP 客户端（`mcp` 命令），内置 SSRF 防护、宿主出站凭据替换与写操作审批门禁。
 
 2. **无头 Agent 编排引擎（`locus-harness`）**
    - **全链路协议原生 SSE 流式与干净中止**：完整支持 **OpenAI Chat Completions**、**OpenAI Responses** 和 **Anthropic Messages** 的正文、推理分片与工具调用增量流式输出，支持 `AbortSignal` 干净中断与协议原生历史回放。
-   - **宿主托管的工具轮次续期与连续 20 轮报错熔断**：任务默认起步 128 轮业务工具调用。宿主控制面提供内置极简 MCP 工具 `renew_tool_budget`，允许正当长任务按次申请 `+64` 轮——严格执行单条准入闸门（过去 10 轮业务工具不能全错）、续期本身绝不洗白连错计数、连续 20 轮全错（含 `bash` 非零退出码）自动强制暂停交还用户。
+   - **宿主托管的工具轮次续期与连续 20 次业务工具失败熔断**：任务默认起步 128 次业务工具调用。宿主控制面提供内置极简 MCP 工具 `renew_tool_budget`，允许正当长任务按次申请 `+64` 次业务工具调用——严格执行单条准入闸门（最近 10 次业务工具调用不能全部失败）、续期本身绝不洗白连错计数、连续 20 次业务工具失败（含 `bash` 非零退出码）自动强制暂停交还用户。
    - **挂起/恢复审批控制器与能力组合**：统一组装代码（`Plugin`）、知识指令（`Skill`）与受限外部权限（`MCP`）。
 
 3. **确定性能力生态与自构建闭环（`locus-example-capabilities` & `locus-product`）**
@@ -44,14 +44,14 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行底座与编排引�
 
 当你要向技术负责人、架构师或产品创始人解释 Locus 的底层逻辑时，以下五点解释了它为何能跑出传统云端容器方案难以企及的成本结构与体验：
 
-### 1. 单位经济模型：把占 80% 流量的轻任务从云端微虚拟机卸载下来
+### 1. 单位经济模型：把轻任务从云端微虚拟机卸载下来
 云端微虚拟机（Firecracker、Docker、托管远程沙箱）按秒计费，还伴随着容器冷启动调度、文件上下行传输和远程存储清理成本。这套账在高客单价编程 Agent 身上算得过来，但面对海量免费或低客单价 C 端用户时，沙箱账单会迅速击穿毛利。
 
-事实上，日常 Web Agent 80% 以上的需求——排版精装文档、合成可播放的 MIDI 旋律、清洗表格、生成图表、处理本地文件、受控调用 API、维护结构化本地工作区——根本不需要独占一台远程 Linux 虚拟机。把这一层卸载到用户自己的浏览器标签页，**单用户边际沙箱算力成本直接降为 $0**，同时省掉远程容器调度延迟。
+事实上，日常 Web Agent 的轻量需求——排版精装文档、合成可播放的 MIDI 旋律、清洗表格、生成图表、处理本地文件、受控调用 API、维护结构化本地工作区——根本不需要独占一台远程 Linux 虚拟机。把这一层卸载到用户自己的浏览器标签页，**单用户边际沙箱算力成本直接降为 $0**，同时省掉远程容器调度延迟。
 
-### 2. 双层冷启动设计：Shell/VFS 零下载瞬时出活，Python 按需懒加载
-很多浏览器 Python 方案一进页面就强迫用户先下 50+ MB 的 WebAssembly。Locus 刻意把 **Shell/VFS** 与 **Pyodide** 彻底解耦：
-- 生成精美排版 HTML 情书、SVG 卡片/地图、Markdown 手账、整理文本与工作区文件，**全程只走 JS Shell/VFS 路径（0 MB 下载、毫秒级出结果）**。
+### 2. 双层加载设计：Shell/VFS 无需额外下载 Pyodide，Python 按需懒加载
+Locus 把 **Shell/VFS** 与 **Pyodide** 彻底解耦：
+- 生成精美排版 HTML 情书、SVG 卡片/地图、Markdown 手账、整理文本与工作区文件，**全程只走 JS Shell/VFS 路径（不额外下载 Pyodide 启动资源）**。
 - 只有当任务真的需要执行 Python（如合成标准二进制 `.mid` 音乐、生成原生 `.docx` / `.xlsx` 或解析 `.pdf`）时，才懒加载 Pyodide。
 
 ### 3. 极致可嵌入性：纯 ESM、零框架绑定、把终端藏进产品体验背后
@@ -61,12 +61,12 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行底座与编排引�
 
 ### 4. 单一诚实安全边界（`D1`、`D2`）
 Locus 不在同一浏览器标签页里制造虚假的“层间隔离”幻觉，而是用对抗测试死守**唯一一条真实安全边界**：**模型可控内容（命令、Python 代码、读入文件、工具输出）vs 宿主代码**。
-- 不可信 Python 运行在严格 CSP `srcdoc` Worker（`connect-src 'none'`）中，以请求计数器做对抗证明，杜绝外联泄漏。
-- API Key 与 MCP Token 永远留在宿主侧，绝不进入 VFS、Pyodide 内存、工具输出或对话历史；仅在出站请求匹配绑定域名前缀时由宿主在发出瞬间替换注入。
+- 不可信 Python 运行在严格 CSP `srcdoc` Worker（`connect-src 'none'`）中，既有请求计数器用例记录未授权请求为零。
+- D2 要求 API Key 与 MCP Token 留在宿主侧；既有 canary 测试检查所覆盖的模型可见、历史与 DOM 出口不含原始密钥；仅在出站请求匹配绑定域名前缀时由宿主在发出瞬间替换注入。
 - 写代码不等于自动授信：模型可以在工作区造出 `.locus` 包，但导入信任必须是人类在 UI 上显式确认。
 
 ### 5. 宿主控盘的弹性自治，取代死板步数限制
-把工具轮次写死在 20–32 轮会拦腰斩断正经的多步骤生成，完全放开又会在模型陷入“礼貌但徒劳的死循环”时烧穿 API 账单。Locus 把预算决策留在**宿主控制面**：128 轮起步 + 正经推进时通过 `renew_tool_budget` 每次 `+64` + 过去 10 轮全错即锁续期 + 连续 20 轮报错（含 `bash` 非零退出码）自动暂停。
+把工具轮次写死在 20–32 轮会拦腰斩断正经的多步骤生成，完全放开又会在模型陷入“礼貌但徒劳的死循环”时烧穿 API 账单。Locus 把预算决策留在**宿主控制面**：128 次业务工具调用起步 + 正经推进时通过 `renew_tool_budget` 每次增加 `+64` 次业务工具调用 + 最近 10 次业务工具调用全部失败即锁续期 + 连续 20 次业务工具失败（含 `bash` 非零退出码）自动暂停。
 
 ---
 
@@ -76,12 +76,12 @@ Locus 不在同一浏览器标签页里制造虚假的“层间隔离”幻觉�
 
 ### 场景 1：虚拟恋爱 / AI 伴侣 / 网页 AI 角色扮演游戏（极具爆发力的消费级场景）
 - **当前痛点：** 把聊天上下文存在云端并不贵，Locus 也不是为了替代云端聊天记录。真正让纯聊天上下文彻底束手无策的，是**让角色亲手做出一个真实可交付的作品**——比如让虚拟恋人给你排版一封可下载收藏的精装情书（`.docx` 或独立排版 HTML）、谱一段真能点开播放的 MIDI 小音乐（`.mid`）、画一张定制 SVG 纪念卡或剧情舆图。纯文本回复造不出真文件，而给海量低客单价用户每人挂一个云端容器，算力账单又根本算不过来。
-- **接入 Locus 后的质变：** 为每个角色或剧情房间挂载独立 `OPFSWorkspace` 作为角色的隐形“书桌”。走 **0 MB Shell/VFS 路径** 即可毫秒级写出精美排版 HTML 情书（放进 `<iframe sandbox="">` 零 XSS 预览并支持下载）、绘制 SVG 纪念卡/舆图或维护结构化手账；按需唤醒 **Pyodide Python** 还能直接用纯 Python 合成标准二进制 `.mid` 音乐文件（无需额外依赖）或精排 `.docx` 情书，并允许角色在后续对话里翻出并继续完善之前写好的文件。
+- **接入 Locus 后的质变：** 为每个角色或剧情房间挂载独立 `OPFSWorkspace` 作为角色的隐形“书桌”。走**无需额外 Pyodide 下载的 Shell/VFS 路径**写出精美排版 HTML 情书（以 HTML 文件交付；宿主预览应按其隔离策略与已覆盖防御检查单独评估）、绘制 SVG 纪念卡/舆图或维护结构化手账；按需唤醒 **Pyodide Python** 还能直接用纯 Python 合成标准二进制 `.mid` 音乐文件（无需额外依赖）或精排 `.docx` 情书，并允许角色在后续对话里翻出并继续完善之前写好的文件。
 - **核心收益：** **$0 云沙箱成本**，让伴侣/NPC 突破纯文字回复天花板、交付真正可保存可播放的作品，且对玩家完全隐藏 API Key 与命令行。
 
 ### 场景 2：大厂与高流量 AI 平台的免费 / 低付费层云容器节流
 - **当前痛点：** 头部平台为海量免费和低费用户提供文件分析、表格整理、图表绘制、文档生成时，云端微虚拟机的冷启动与常驻账单极其惊人。
-- **接入 Locus 后的质变：** 将占日常流量约 80% 的轻量执行卸载至用户浏览器标签页（`locus-runtime` + `locus-harness`），仅把真正必须用远程环境的任务留给云端集群。
+- **接入 Locus 后的质变：** 将轻量执行卸载至用户浏览器标签页（`locus-runtime` + `locus-harness`），仅把真正必须用远程环境的任务留给云端集群。
 - **核心收益：** 在流量最大的用户层直接削减持续性容器算力账单，并降低本地文件交互往返延迟。
 
 ### 场景 3：初创产品 / 垂直 SaaS 的“零后端微服务”文档与图表交付层
@@ -130,8 +130,8 @@ Locus 不在同一浏览器标签页里制造虚假的“层间隔离”幻觉�
 #### 路线 B：将 Locus 无头嵌入其他 Web 应用或网页 AI 游戏
 **不要一上来就去读 `locus-product/src/ui/store.js`（约 3,800 行）**——那是参考工作台的 Vue 界面状态，无头嵌入并不依赖它。按此顺序阅读：
 1. `../README.zh-CN.md`（“参考工作台 vs. 可嵌入无头核心”与“无头嵌入”两节）。
-2. `locus-runtime/README.md` — `createRuntime`、`createWorkspace`、`OPFSWorkspace`、`worker-assets` 以及 0 MB Shell 与懒加载 Pyodide 机制。
-3. `locus-harness/README.md` — `createAgentSession`、`createModelClient`（SSE 流式）、`ToolPort`、宿主续期与连续 20 轮报错熔断事件。
+2. `locus-runtime/README.md` — `createRuntime`、`createWorkspace`、`OPFSWorkspace`、`worker-assets` 以及 Shell/VFS 无额外 Pyodide 下载与 Python 懒加载机制。
+3. `locus-harness/README.md` — `createAgentSession`、`createModelClient`（SSE 流式）、`ToolPort`、宿主续期与连续 20 次业务工具失败熔断事件。
 4. `docs/RUNTIME-MODEL.md` 与 `docs/MODEL-PROTOCOL.md` — 任务绑定、协议原生回放与流式事件格式。
 5. `docs/NETWORK-RUNTIME.md` — 仅当宿主需要有界 `curl`/MCP 请求或 `/fetch` 中继时阅读。
 6. 若需对照具体胶水写法：只看 `locus-product/src/product/runtime-api.js`、`src/product/harness-api.js`、`src/tools.js` 和 `functions/proxy.js`。

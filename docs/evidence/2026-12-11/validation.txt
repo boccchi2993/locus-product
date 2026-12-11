@@ -1,20 +1,25 @@
-| DAU | Scenario | Tasks/month | E2B | Modal Sandbox | Fargate | CF Containers | Locus sandbox | Locus edge (assumed) |
-| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100,000 | Low | 3,000,000 | $277.50 | $307.01 | $2,468.52 | $417.60 | $0.00 | $5.00 |
-| 100,000 | Medium | 9,000,000 | $4,995.00 | $4,461.75 | $7,405.56 | $6,076.80 | $0.00 | $5.30 |
-| 100,000 | High | 15,000,000 | $33,300.00 | $27,527.63 | $24,685.20 | $37,512.00 | $0.00 | $7.40 |
-| 1,000,000 | Low | 30,000,000 | $2,775.00 | $3,070.05 | $24,685.20 | $4,176.00 | $0.00 | $13.40 |
-| 1,000,000 | Medium | 90,000,000 | $49,950.00 | $44,617.50 | $74,055.60 | $60,768.00 | $0.00 | $37.40 |
-| 1,000,000 | High | 150,000,000 | $333,000.00 | $275,276.25 | $246,852.00 | $375,120.00 | $0.00 | $61.40 |
-PASS: 138 relative file/anchor links; five entry links.
+V2 source/document verification, 2026-12-11
+Branch: docs/economics-2026-12-11; revision baseline: 401366254edf149387fc375df001f0b518b80fac
+PASS: 139 relative file/anchor links; five entry links.
 PASS: four aligned main sections; six identical monetary rows; three identical formula blocks.
-PASS: 10 cited external URLs have dated HTTP 200 receipts, title/byline review, and body hashes.
+PASS: 13 cited external URLs have dated HTTP 200 receipts, title/byline review, and body hashes.
 PASS: named Product/Runtime/Harness contract paths exist at their stated checkout revisions.
 PASS: cost-model JSON matches recomputation; gross usage and illustrative edge are separated.
-PASS: independent System.Decimal arithmetic confirms all 24 cloud resource amounts.
-PASS: Markdown table column counts are consistent in every edited document.
-PASS: staged-scope credential-pattern scan found zero real credential-shaped values.
-PASS: npm run build exited 0; npm test exited 0; all 54 suites passed.
-Raw build/unit output retained in .econ-local-raw/build-and-unit.txt.
-Initial document-check setup failure (log link before log creation) retained in .econ-local-raw/validation-first-attempt.txt; rerun passed.
-PASS: staged diff whitespace check passed with cr-at-eol for retained Windows audit logs.
+PASS: authoritative PDF first-page author order, 16 retained response snapshot hashes, and raw/LF receipt equality.
+PASS: both free cohorts, Modal region/minimum/credit scope and E2B concurrency extrapolation are explicit.
+PASS: five entry documents avoid unsupported speed/XSS/round-count claims; ordinary UI and streaming-fixture prerequisites match real entry points.
+PASS: independent Decimal arithmetic confirms all 24 cloud amounts; original model outputs unchanged.
+PASS: npm run build exited 0; npm test exited 0; all 54 Node suites passed.
+PASS: corrected ordinary functional Chrome run exited 0; e2e-ui.cjs and e2e-responsive.cjs passed.
+RETAINED FAILURE: first ordinary Chrome run exited 1 because BROWSER_GATE_PORT=43951 was set without E2E_APP_URL; suites visited default port 4173. Source inspection identified the mismatch; documentation and the second run set both values. No test code changed.
+RETAINED VALIDATOR SETUP FAILURE: initial v2 source-review helper looked for author strings in the GitHub PDF viewer HTML. Corrected to verify the separately fetched original PDF first page; full names/order were programmatically checked. No source GET was repeated for this correction.
+PASS: Markdown tables have consistent column counts; credential-shaped value scan found zero matches.
+SCOPE: no operational sandbox attack probe was run, described, or exported. Existing defensive contract paths are citations. Standalone SSE fixture was not rerun; its environment prerequisites are documented, and the historical 47.709 s local-model observation remains distinct.
+RAW LOG INDEX (unchanged original bytes):
+{"kind":"document","file":".econ-local-raw/v2-document-validation-final-raw.txt","bytes":1603,"sha256":"7a561690ed52eccfaae2ded0914cc223504bd2fd19afe8288e8bee108e36308e"}
+{"kind":"decimal","file":".econ-local-raw/v2-decimal-validation-raw.txt","bytes":103,"sha256":"e57ba084514c991cca8bac83ad8d0a1246bded662934118140b5a6232252f5c0"}
+{"kind":"build_and_unit","file":".econ-local-raw/v2-build-and-unit.txt","bytes":131331,"sha256":"52c23bb31ea30b5b854a551084fb23cc96bf6ad9606943c7ba50fe674e47b651"}
+{"kind":"browser_first_attempt","file":".econ-local-raw/v2-functional-browser.txt","bytes":4708,"sha256":"0e262bcbec640d377ed6ed69d8f3ca621dc56e5867b61f60bbecffb123b55222"}
+{"kind":"browser_corrected_run","file":".econ-local-raw/v2-functional-browser-with-url.txt","bytes":20823,"sha256":"c04db7eac235bcf126dafc27e757863b61a777f2c9672612f3ad9236e7d274a8"}
+HTTP original/publication hashes and receipt equality: raw-log-manifest.json.
+Published audit text uses LF; original raw outputs are retained unchanged in .econ-local-raw/.

@@ -17,19 +17,21 @@
 | [E2B — Pricing](https://e2b.dev/pricing) | $0.000014/vCPU·秒；$0.0000045/GiB·秒 | 1 vCPU + 1 GiB，活跃与空闲运行期间均计费，按秒计费。这是所选配置，不代表默认沙箱规格。 |
 | [Modal — Pricing: Pay per second for GPUs and CPUs](https://modal.com/pricing) | **Sandbox** 非抢占费率：$0.00003942/物理核·秒；$0.00000667/GiB·秒。页面将 1 物理核描述为相当于 2 vCPU。 | 活跃平均使用 0.5 物理核；空闲 CPU 按 0.125 核最低值计费；全程平均驻留内存 1 GiB。这是最低预留下的使用量假设，不是预留峰值 CPU。计费取 max(request, usage)。 |
 | [AWS Fargate Pricing](https://aws.amazon.com/fargate/pricing/) | Linux/x86，美国东部（弗吉尼亚北部）：$0.000011244/vCPU·秒；$0.000001235/GB·秒。AWS 此处将 GB 定义为 1024³ 字节。 | 1 vCPU + 2 GiB，每个新启动的 Linux 任务最低计费 60 秒，之后按整秒计费。从镜像下载开始计时。含 20 GB 临时存储，假设没有额外付费存储。 |
-| [Cloudflare Containers — Pricing](https://developers.cloudflare.com/containers/pricing/) | $0.000020/活跃 vCPU·秒；$0.0000025/配置 GiB·秒；$0.00000007/配置磁盘 GB·秒 | `standard-2`：1 vCPU + 6 GiB + 12 GB 磁盘。假设活跃 CPU 为 1 vCPU，空闲 CPU 为 0；内存与磁盘计费至休眠。计量粒度 10 ms。 |
+| [Cloudflare Containers — Pricing](https://developers.cloudflare.com/containers/platform/pricing/) | $0.000020/活跃 vCPU·秒；$0.0000025/配置 GiB·秒；$0.00000007/配置磁盘 GB·秒 | `standard-2`：1 vCPU + 6 GiB + 12 GB 磁盘。假设活跃 CPU 为 1 vCPU，空闲 CPU 为 0；内存与磁盘计费至休眠。计量粒度 10 ms。 |
 
 这些产品提供的资源组合不同，因此明确列出规格与计费方式。任务时长是场景输入，不是跨厂商相同吞吐的实测结果。
 
 ### 公式与敏感性假设
 
-设 `D` 为 DAU，`k` 为每用户每日任务数，`a` 为含计费启动过程的活跃秒数，`i` 为空闲保活秒数，`N = 30 × D × k`。每个动作分别启动沙箱，并在 `a + i` 后结束；采用池化、复用或其他超时时间时，可替换计费存活时间重新计算。模型假设容量足够，且没有超出所列平均值的额外计费 CPU 或内存。
+以下两档均为**免费用户：10 万免费 DAU 与 100 万免费 DAU**。设 `D` 为 DAU，`k` 为每用户每日任务数，`a` 为含计费启动过程的活跃秒数，`i` 为空闲保活秒数，`N = 30 × D × k`。每个动作分别启动沙箱，并在 `a + i` 后结束；采用池化、复用或其他超时时间时，可替换计费存活时间重新计算。模型假设容量足够，且没有超出所列平均值的额外计费 CPU 或内存。
 
 | 场景 | k | a | i | 每动作运行秒数 | 场景解释 |
 | --- | ---: | ---: | ---: | ---: | --- |
 | 低 | 1 | 3 | 2 | 5 | 每日一次短文件/文本操作，很快释放 |
 | 中 | 3 | 10 | 20 | 30 | 数次轻操作，保留短暂交互等待 |
 | 高 | 5 | 30 | 90 | 120 | 更多文档操作，保留更长会话 |
+
+**地区与额度口径。** E2B 公开费率表不按地区拆分；其 $100 额度为一次性额度，表中未扣。Modal 各行采用**未指定容器地区**的基准价（乘数 1）。其[地区选择文档](https://modal.com/docs/guide/region-selection)规定：显式选择宽区域为 **1.15×**，细区域为 **1.75×**；复算时用 `C_Modal(region) = C_Modal(base) × region_multiplier`。最低预留为 **0.125 物理核与 128 MiB**；模型假设平均驻留内存为 1 GiB。Starter 的 **$30/月**与 Team 的 **$100/月**计算额度未扣。AWS 只使用前述**美国东部（弗吉尼亚北部）、Linux/x86**示例。这些行是在所列条件下按公开标价进行的用量外推。
 
 这些数值用于敏感性分析，不是实测用户行为。每月资源计费小计为：
 
@@ -53,7 +55,7 @@ CF    = N × [0.000020 × a + (6 × 0.0000025 + 12 × 0.00000007) × (a+i)]
 
 四个云端列是**未计账户费、未扣包含额度的资源用量原价小计**，不是总账单或容量报价。Locus 边缘列包含下文示例的 $5 账户费与相应额度。计算真实账单时，应先按资源项目扣除厂商包含用量，再加所选账户/并发套餐、网络、持久存储及服务费。E2B 公布 Pro 为 $150/月另加用量和并发扩容费；Modal 公布 Starter 为 $0、Team 为 $250/月另加计算费，并有套餐对应额度。Cloudflare 的 $5 Workers Paid 套餐含 25 GiB·小时、375 vCPU·分钟、200 磁盘 GB·小时；Containers 还计 Worker 与 Durable Object 用量。表中云端小计未扣促销或协议折扣。
 
-容量是独立输入：`平均存活沙箱数 = N × (a+i) / 2,592,000`；峰值并发还取决于应用到达分布与所选套餐。DAU 本身不能确定可部署容量。
+容量是独立输入：`平均存活沙箱数 = N × (a+i) / 2,592,000`；峰值并发还取决于应用到达分布与所选套餐。DAU 本身不能确定可部署容量。**100 万免费 DAU 高档**平均约 **6,944 个存活沙箱**，超过 E2B 公开 Pro 的 **1,100** 并发上限。因此该行为标价外推，不表示公开 Pro 套餐能承载该容量；容量与 Enterprise 报价是独立输入。
 
 ### Locus 执行与轻量转发
 
@@ -85,9 +87,10 @@ node scripts/economics-model.mjs --json
 | 精确标题与来源 | 作者；会议/刊物与年份 | 核对结论与 Locus 对应关系 |
 | --- | --- | --- |
 | [Firecracker: Lightweight Virtualization for Serverless Applications](https://www.usenix.org/conference/nsdi20/presentation/agache)（[论文原文](https://files.usenix.org/s3fs-public/cdn/nsdi20-paper-agache.pdf)） | Alexandru Agache、Marc Brooker、Andreea Florescu、Alexandra Iordache、Anthony Liguori、Rolf Neugebauer、Phil Piwonka、Diana-Maria Popa。17th USENIX Symposium on Networked Systems Design and Implementation（NSDI '20），2020。 | 论文在最小 Linux 配置下报告每微虚拟机低于 5 MB 开销、低于 125 ms 启动至应用代码，并描述 Lambda 的预启动池与调度。专用虚拟化让隔离更经济，同时仍存在服务端内存、启动与调度工作；Locus 将模型中的轻执行移至客户端。这些历史论文数据不是当前厂商或 Locus 跑分。 |
-| [Bringing the Web up to Speed with WebAssembly](https://research.google/pubs/bringing-the-web-up-to-speed-with-webassembly/) | Alon Zakai、Andreas Haas、Andreas Rossberg、Ben Titzer、Dan Gohman、Derek Schuff、JF Bastien、Luke Wagner、Michael Holman（姓名按已核验的一手出版页面列示）。ACM SIGPLAN Conference on Programming Language Design and Implementation（PLDI），2017。 | 形式语义、校验与低开销安全执行确立了 Wasm 作为实用编译目标的基础。这支撑 Locus 的浏览器执行底座；实际 Python/文档性能取决于任务、运行时与设备，因此接近原生的编译执行能力不等于所有 Python 代码的速度承诺。 |
+| [Bringing the Web up to Speed with WebAssembly](https://github.com/WebAssembly/spec/blob/main/papers/pldi2017.pdf)（[PDF 字节](https://raw.githubusercontent.com/WebAssembly/spec/main/papers/pldi2017.pdf)） | Andreas Haas、Andreas Rossberg、Derek L. Schuff、Ben L. Titzer、Michael Holman、Dan Gohman、Luke Wagner、Alon Zakai、JF Bastien（按论文首页顺序）。ACM SIGPLAN Conference on Programming Language Design and Implementation（PLDI），2017。 | 形式语义、校验与低开销安全执行确立了 Wasm 作为实用编译目标的基础。这支撑 Locus 的浏览器执行底座；实际 Python/文档性能取决于任务、运行时与设备，因此接近原生的编译执行能力不等于所有 Python 代码的速度承诺。 |
 | [Pyodide: Bringing the scientific Python stack to the browser](https://hacks.mozilla.org/2019/04/pyodide-bringing-the-scientific-python-stack-to-the-browser/) | Michael Droettboom。Mozilla Hacks，2019-04-16；工程文章。 | 实现将 CPython 与科学计算包带入浏览器，可视化案例省去了远端内核交互的网络往返。Locus 在本地变换与文件生成中采用相同的计算放置优势；成本收益来自模型中删除服务端执行，不是这篇文章提供了云成本实测。 |
 | [WebAssembly on Cloudflare Workers](https://blog.cloudflare.com/webassembly-on-cloudflare-workers/) | Kenton Varda。Cloudflare Blog，2018-10-01；工程文章。 | 该部署展示了边缘运行时中的 Wasm 沙箱与已编译语言代码复用，提供可移植 Wasm 执行的工程依据；Locus 另行加入宿主控制、已核验启动资源与 Python 严格无网络权限契约。 |
+| [Horcrux: Automatic JavaScript Parallelism for Resource-Efficient Web Computation](https://www.usenix.org/conference/osdi21/presentation/mardani) | Shaghayegh Mardani、Ayush Goel、Ronny Ko、Harsha V. Madhyastha、Ravi Netravali。15th USENIX Symposium on Operating Systems Design and Implementation（OSDI ’21），2021。 | 其客户端 JavaScript 并行化评估将浏览器计算延迟中位数降低 31–44%，页面加载时间降低 18–37%。它支持将客户端计算与调度视为影响延迟的重要资源；这既不是 Locus 结果，也不是云成本基准。 |
 
 Wasm 平台允许宿主提供 API。Locus 更严格的 Python 网络与凭据权限来自自身[安全模型](SECURITY-MODEL.md)及 [D1/D2](DECISIONS.md)，不能仅由 Wasm 推导。
 
@@ -115,6 +118,8 @@ npm run build
 npm test
 node scripts/economics-model.mjs
 ```
+
+构建后，普通 Chrome UI 与响应式检查使用 `node tests/run-browser-gates.cjs e2e-ui.cjs e2e-responsive.cjs`。Product 没有 `test:e2e` npm 脚本。若覆盖 `BROWSER_GATE_PORT`，必须同时把 `E2E_APP_URL` 设为相同预览端口并带 `/?e2e=1`；这些套件否则仍访问默认 4173 端口。独立的 `node tests/e2e-streaming.cjs` fixture 需要 Chrome、已构建的 `dist/`、可由 `NODE_PATH` 或 `MINIFLARE_PATH` 解析的 Miniflare（fixture 文件头记录版本 4.20251125.0），以及位于 `PATH` 或由 `OPENSSL` 指定的 OpenSSL。它创建自己的本地 HTTPS fixture，只信任该 fixture CA；不会重放归档的真实模型样本。这些工具是环境前提，不是新增的 Product 包依赖。
 
 依赖 Chrome 的证据由既有[浏览器门禁入口](../tests/run-browser-gates.cjs)及其[套件注册表](../tests/helpers/browser-gate-suites.cjs)管理；前提条件见[测试说明](TESTING.md)。Runtime 测试路径属于锁定 Runtime SHA 的独立检出，因为发布的依赖包包含运行时源码，不包含上游测试树。重新本地运行产生新的观测；0.48 s 传输与 47.709 s 模型会话仍是有日期的历史记录。
 

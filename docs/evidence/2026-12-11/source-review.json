@@ -58,15 +58,15 @@
     "id": "wasm",
     "title": "Bringing the Web up to Speed with WebAssembly",
     "authors": [
-      "Alon Zakai",
       "Andreas Haas",
       "Andreas Rossberg",
-      "Ben Titzer",
+      "Derek L. Schuff",
+      "Ben L. Titzer",
+      "Michael Holman",
       "Dan Gohman",
-      "Derek Schuff",
-      "JF Bastien",
       "Luke Wagner",
-      "Michael Holman"
+      "Alon Zakai",
+      "JF Bastien"
     ],
     "venue": "ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)",
     "year": 2017,
@@ -74,8 +74,8 @@
       "low to no-overhead safe execution"
     ],
     "checks": [
-      "Names match the verified Google Research publication page, including the displayed shortened Ben Titzer and Derek Schuff.",
-      "Abstract describes formal semantics, validation/compilation and Web API interoperability."
+      "Google metadata page confirms title and year; authoritative full names and ordering were corrected using the separately fetched original PDF page 1.",
+      "Abstract supports formal semantics and validation; no universal Python speed claim."
     ],
     "http_get": {
       "id": "wasm",
@@ -88,7 +88,19 @@
       "bytes": 146899
     },
     "method": "GET",
-    "snapshot_sha256": "7933e1a387d433c5e0a62d2d90db15ba22c95cd5e0ce9c35fb29ffe87923297c"
+    "snapshot_sha256": "7933e1a387d433c5e0a62d2d90db15ba22c95cd5e0ce9c35fb29ffe87923297c",
+    "metadata_page_authors": [
+      "Alon Zakai",
+      "Andreas Haas",
+      "Andreas Rossberg",
+      "Ben Titzer",
+      "Dan Gohman",
+      "Derek Schuff",
+      "JF Bastien",
+      "Luke Wagner",
+      "Michael Holman"
+    ],
+    "authors_basis": "Original paper first page, wasm-paper-pdf; metadata-page ordering is not used for the citation."
   },
   {
     "id": "pyodide",
@@ -157,12 +169,15 @@
     "verified_fields": {
       "vcpu_second_usd": "0.000014",
       "gib_second_usd": "0.0000045",
-      "pro_month_usd": "150"
+      "pro_month_usd": "150",
+      "one_time_credit_usd_not_deducted": "100",
+      "public_pro_concurrency_ceiling": "1100"
     },
     "checks": [
       "Rates occur in vCPU and Memory (GiB) pricing-guide rows.",
       "Running sandboxes are charged per second; selected model shape is 1 vCPU and 1 GiB.",
-      "Public page lists plan/concurrency fees and default resources separately."
+      "Public page lists plan/concurrency fees and default resources separately.",
+      "Public rate table is not split by region. One-time $100 credit is not deducted. The 1,000,000-free-DAU high case averages 6,944.44 concurrent sandboxes, above public Pro capacity; the usage figure is a list-rate extrapolation."
     ],
     "http_get": {
       "id": "e2b",
@@ -193,12 +208,15 @@
       "minimum_mib": "128",
       "physical_core_vcpu_equivalent": "2",
       "starter_month_usd": "0",
-      "team_month_usd": "250"
+      "team_month_usd": "250",
+      "starter_monthly_credit_usd_not_deducted": "30",
+      "team_monthly_credit_usd_not_deducted": "100"
     },
     "checks": [
       "Use the Sandbox non-preemptible section, not the cheaper default Function prices.",
       "FAQ says to estimate average cores/GiB and use max(request, usage).",
-      "Model uses 0.5 physical core active, minimum 0.125 idle, mean resident memory 1 GiB throughout; peak resources are not reserved."
+      "Model uses 0.5 physical core active, minimum 0.125 idle, mean resident memory 1 GiB throughout; peak resources are not reserved.",
+      "No specified container region in base model. Explicit broad/narrow region multipliers are independently verified by modal-region."
     ],
     "http_get": {
       "id": "modal",
@@ -321,5 +339,254 @@
     },
     "method": "GET",
     "snapshot_sha256": "716d6e4e5d9a92204957180d95aa08a390b72c40576785ed0f97136546fd49e4"
+  },
+  {
+    "id": "wasm-paper-page",
+    "title": "Bringing the Web up to Speed with WebAssembly",
+    "authors": [
+      "Andreas Haas",
+      "Andreas Rossberg",
+      "Derek L. Schuff",
+      "Ben L. Titzer",
+      "Michael Holman",
+      "Dan Gohman",
+      "Luke Wagner",
+      "Alon Zakai",
+      "JF Bastien"
+    ],
+    "venue": "ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)",
+    "year": 2017,
+    "literal_excerpts": [],
+    "checks": [
+      "GitHub source-repository PDF page returned HTTP 200. Full paper title/byline are verified against the separately fetched raw PDF first page, not GitHub chrome."
+    ],
+    "http_get": {
+      "id": "wasm-paper-page",
+      "method": "GET",
+      "requested_url": "https://github.com/WebAssembly/spec/blob/main/papers/pldi2017.pdf",
+      "url": "https://github.com/WebAssembly/spec/blob/main/papers/pldi2017.pdf",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://github.com/WebAssembly/spec/blob/main/papers/pldi2017.pdf",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:31.5249412Z",
+      "date": "2026-12-11",
+      "title": "spec/papers/pldi2017.pdf at main · WebAssembly/spec · GitHub",
+      "snapshot_file": ".econ-local-raw/wasm-paper-page.html",
+      "sha256": "75779df0811f4a846943e7f94cfa6f635597c7c2160266e06711da49730fcacb",
+      "bytes": 167959
+    },
+    "method": "GET",
+    "snapshot_sha256": "75779df0811f4a846943e7f94cfa6f635597c7c2160266e06711da49730fcacb"
+  },
+  {
+    "id": "wasm-paper-pdf",
+    "title": "Bringing the Web up to Speed with WebAssembly",
+    "authors": [
+      "Andreas Haas",
+      "Andreas Rossberg",
+      "Derek L. Schuff",
+      "Ben L. Titzer",
+      "Michael Holman",
+      "Dan Gohman",
+      "Luke Wagner",
+      "Alon Zakai",
+      "JF Bastien"
+    ],
+    "venue": "ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)",
+    "year": 2017,
+    "literal_excerpts": [
+      "safe low to no-overhead execution"
+    ],
+    "checks": [
+      "Original PDF page 1 gives the nine authors in the recorded order, including Derek L. Schuff and Ben L. Titzer.",
+      "Footer gives PLDI 17, June 19-24, 2017, Barcelona, Spain."
+    ],
+    "http_get": {
+      "id": "wasm-paper-pdf",
+      "method": "GET",
+      "requested_url": "https://raw.githubusercontent.com/WebAssembly/spec/main/papers/pldi2017.pdf",
+      "url": "https://raw.githubusercontent.com/WebAssembly/spec/main/papers/pldi2017.pdf",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://raw.githubusercontent.com/WebAssembly/spec/main/papers/pldi2017.pdf",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:37.3295825Z",
+      "date": "2026-12-11",
+      "title": "",
+      "snapshot_file": ".econ-local-raw/wasm-paper-pdf.pdf",
+      "sha256": "622cc5863c002b338c6616e6b013cbe7fd6cf07063fb73073e5499ce084e8ce9",
+      "bytes": 2501487
+    },
+    "method": "GET",
+    "snapshot_sha256": "622cc5863c002b338c6616e6b013cbe7fd6cf07063fb73073e5499ce084e8ce9",
+    "page1_metadata": {
+      "title": "Bringing the Web up to Speed with WebAssembly",
+      "authors_in_page1_order": [
+        "Andreas Haas",
+        "Andreas Rossberg",
+        "Derek L. Schuff",
+        "Ben L. Titzer",
+        "Michael Holman",
+        "Dan Gohman",
+        "Luke Wagner",
+        "Alon Zakai",
+        "JF Bastien"
+      ],
+      "venue": "PLDI 2017",
+      "page": 1,
+      "pdf_sha256": "622cc5863c002b338c6616e6b013cbe7fd6cf07063fb73073e5499ce084e8ce9",
+      "exact_author_order_verified": true
+    }
+  },
+  {
+    "id": "modal-region",
+    "title": "Region selection",
+    "publisher": "Modal",
+    "authors": [],
+    "literal_excerpts": [
+      "Broad (e.g. us ) 1.15x Narrow (e.g. us-west ) 1.75x"
+    ],
+    "verified_fields": {
+      "unspecified_container_region_model_multiplier": "1",
+      "broad_region_multiplier": "1.15",
+      "narrow_region_multiplier": "1.75"
+    },
+    "checks": [
+      "Heading Pricing applies the multiplier to any Function or Sandbox with a container region defined. The base table leaves region unspecified."
+    ],
+    "http_get": {
+      "id": "modal-region",
+      "method": "GET",
+      "requested_url": "https://modal.com/docs/guide/region-selection",
+      "url": "https://modal.com/docs/guide/region-selection",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://modal.com/docs/guide/region-selection",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:39.2341008Z",
+      "date": "2026-12-11",
+      "title": "Region selection | Modal Docs",
+      "snapshot_file": ".econ-local-raw/modal-region.html",
+      "sha256": "7153768e4f94c295fa3a04ecfdd4db902b711fb483f9073b8d2b4f87506deca7",
+      "bytes": 71791
+    },
+    "method": "GET",
+    "snapshot_sha256": "7153768e4f94c295fa3a04ecfdd4db902b711fb483f9073b8d2b4f87506deca7"
+  },
+  {
+    "id": "cf-containers-redirect-review",
+    "title": "Pricing · Cloudflare Containers docs",
+    "publisher": "Cloudflare",
+    "authors": [],
+    "literal_excerpts": [],
+    "checks": [
+      "Original /containers/pricing/ request returns 301 with Location /containers/platform/pricing/, which returns HTTP 200. Each hop and final snapshot hash are recorded without replacing the earlier request receipt."
+    ],
+    "http_get": {
+      "id": "cf-containers-redirect-review",
+      "method": "GET",
+      "requested_url": "https://developers.cloudflare.com/containers/pricing/",
+      "url": "https://developers.cloudflare.com/containers/platform/pricing/",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://developers.cloudflare.com/containers/pricing/",
+          "location": "/containers/platform/pricing/",
+          "status": 301
+        },
+        {
+          "url": "https://developers.cloudflare.com/containers/platform/pricing/",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:40.3303728Z",
+      "date": "2026-12-11",
+      "title": "Pricing · Cloudflare Containers docs",
+      "snapshot_file": ".econ-local-raw/cf-containers-redirect-review.html",
+      "sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74",
+      "bytes": 108557
+    },
+    "method": "GET",
+    "snapshot_sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74"
+  },
+  {
+    "id": "cf-containers-platform",
+    "title": "Pricing · Cloudflare Containers docs",
+    "publisher": "Cloudflare",
+    "authors": [],
+    "literal_excerpts": [],
+    "checks": [
+      "Canonical pricing URL returned HTTP 200 directly; byte snapshot SHA-256 matches the prior content snapshot. Existing verified prices and standard-2 shape are unchanged."
+    ],
+    "http_get": {
+      "id": "cf-containers-platform",
+      "method": "GET",
+      "requested_url": "https://developers.cloudflare.com/containers/platform/pricing/",
+      "url": "https://developers.cloudflare.com/containers/platform/pricing/",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://developers.cloudflare.com/containers/platform/pricing/",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:40.5546279Z",
+      "date": "2026-12-11",
+      "title": "Pricing · Cloudflare Containers docs",
+      "snapshot_file": ".econ-local-raw/cf-containers-platform.html",
+      "sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74",
+      "bytes": 108557
+    },
+    "method": "GET",
+    "snapshot_sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74"
+  },
+  {
+    "id": "horcrux",
+    "title": "Horcrux: Automatic JavaScript Parallelism for Resource-Efficient Web Computation",
+    "authors": [
+      "Shaghayegh Mardani",
+      "Ayush Goel",
+      "Ronny Ko",
+      "Harsha V. Madhyastha",
+      "Ravi Netravali"
+    ],
+    "venue": "15th USENIX Symposium on Operating Systems Design and Implementation (OSDI 21)",
+    "year": 2021,
+    "literal_excerpts": [
+      "reduces median browser computation delays by 31-44% and page load times by 18-37%."
+    ],
+    "checks": [
+      "Visible byline and BibTeX establish title, all five authors, venue and year.",
+      "Abstract reports median client computation/page-load improvements. This is client-side parallelization evidence, not a Locus or cloud-cost benchmark."
+    ],
+    "http_get": {
+      "id": "horcrux",
+      "method": "GET",
+      "requested_url": "https://www.usenix.org/conference/osdi21/presentation/mardani",
+      "url": "https://www.usenix.org/conference/osdi21/presentation/mardani",
+      "status": 200,
+      "date": "2026-12-11",
+      "fetched_at": "2026-12-11T12:37:26.4490724Z",
+      "title": "Horcrux: Automatic JavaScript Parallelism for Resource-Efficient Web Computation | USENIX",
+      "sha256": "d23648d9aa0542bfcc6a555511515e0de3ca24483c84990ebe27c8c72759b215",
+      "snapshot_file": ".econ-local-raw/horcrux.html"
+    },
+    "method": "GET",
+    "snapshot_sha256": "d23648d9aa0542bfcc6a555511515e0de3ca24483c84990ebe27c8c72759b215"
   }
 ]

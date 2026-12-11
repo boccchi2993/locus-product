@@ -5,6 +5,17 @@ export const scenarios = [
   { name: 'Medium', tasksPerDay: 3, activeSeconds: 10, idleSeconds: 20 },
   { name: 'High', tasksPerDay: 5, activeSeconds: 30, idleSeconds: 90 },
 ];
+export const billingScope = {
+  cohorts: '100,000 and 1,000,000 free DAU',
+  e2bRegion: 'public rate table is not split by region',
+  e2bOneTimeCreditUsdNotDeducted: 100,
+  e2bPublicProConcurrencyCeiling: 1100,
+  modalContainerRegion: 'unspecified; base multiplier 1',
+  modalExplicitRegionMultipliers: { broad: 1.15, narrow: 1.75 },
+  modalMinimumReservation: { physicalCores: 0.125, memoryMiB: 128 },
+  modalMonthlyCreditsUsdNotDeducted: { Starter: 30, Team: 100 },
+  awsExample: 'US East (N. Virginia), Linux/x86',
+};
 export const tariffs = {
   e2b: { vcpuSecond: 0.000014, gibSecond: 0.0000045 },
   modal: { physicalCoreSecond: 0.00003942, gibSecond: 0.00000667 },
@@ -36,7 +47,7 @@ export function calculate(dau, scenario) {
 }
 const rows = [100000, 1000000].flatMap(dau => scenarios.map(s => calculate(dau, s)));
 const money = n => Number(n.toFixed(8)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-if (process.argv.includes('--json')) console.log(JSON.stringify({ verifiedDate: '2026-12-11', scenarios, tariffs, rows }, null, 2));
+if (process.argv.includes('--json')) console.log(JSON.stringify({ verifiedDate: '2026-12-11', billingScope, scenarios, tariffs, rows }, null, 2));
 else {
   console.log('| DAU | Scenario | Tasks/month | E2B | Modal Sandbox | Fargate | CF Containers | Locus sandbox | Locus edge (assumed) |');
   console.log('| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');

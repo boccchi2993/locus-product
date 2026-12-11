@@ -1,0 +1,14 @@
+{
+  "description": "Original Windows HTTP log bytes retained separately; the tracked publication copy normalizes CRLF to LF only. Receipt strings, statuses, dates and data are unchanged.",
+  "original": {
+    "file": ".econ-local-raw/editor-http-original-through-v2.jsonl",
+    "sha256": "2d771b7353c4a9e6a076bd89975a4581ac7194bed071ce832a4c49147715fcd8",
+    "bytes": 6363
+  },
+  "publication": {
+    "file": "docs/evidence/2026-12-11/editor-http.jsonl",
+    "sha256": "197cbe6517664082d796ab81d068d05138be27c463a5394d4cb2b8c46f8ce306",
+    "bytes": 6347
+  },
+  "original_and_publication_receipts_equal": true
+}

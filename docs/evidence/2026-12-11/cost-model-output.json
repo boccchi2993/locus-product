@@ -1,5 +1,25 @@
 {
   "verifiedDate": "2026-12-11",
+  "billingScope": {
+    "cohorts": "100,000 and 1,000,000 free DAU",
+    "e2bRegion": "public rate table is not split by region",
+    "e2bOneTimeCreditUsdNotDeducted": 100,
+    "e2bPublicProConcurrencyCeiling": 1100,
+    "modalContainerRegion": "unspecified; base multiplier 1",
+    "modalExplicitRegionMultipliers": {
+      "broad": 1.15,
+      "narrow": 1.75
+    },
+    "modalMinimumReservation": {
+      "physicalCores": 0.125,
+      "memoryMiB": 128
+    },
+    "modalMonthlyCreditsUsdNotDeducted": {
+      "Starter": 30,
+      "Team": 100
+    },
+    "awsExample": "US East (N. Virginia), Linux/x86"
+  },
   "scenarios": [
     {
       "name": "Low",
