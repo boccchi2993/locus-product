@@ -76,38 +76,131 @@ Underneath it, Locus is split into **four independent repositories** so you can 
 
 ## Embed Headlessly in Your Own Web App
 
-If you only want the browser sandbox inside your own frontend (zero Vue, zero workbench chrome):
+Install the headless packages in your existing bundled frontend:
 
-```js
-import { createRuntime, createWorkspace, createMemoryWorkspace } from 'locus-runtime';
-import { OPFSWorkspace } from 'locus-runtime/workspace';
-import { PY_WORKER_SOURCE, GREP_WORKER_SOURCE } from 'locus-runtime/worker-assets';
-
-const runtime = await createRuntime({
-  workerAssets: {
-    pyWorkerSource: PY_WORKER_SOURCE,
-    grepWorkerSource: GREP_WORKER_SOURCE,
-  },
-});
-
-const session = runtime.createSession();
-const vfs = createWorkspace();
-
-// Mount durable OPFS per user/character or lightweight in-memory workspace
-const root = await navigator.storage.getDirectory();
-const deskDir = await root.getDirectoryHandle('agent-desk', { create: true });
-vfs.mount('/home/locus', new OPFSWorkspace(deskDir, { name: 'desk' }), 'read-write');
-vfs.mount('/mnt/download', createMemoryWorkspace({ name: 'artifacts' }), 'read-write');
-
-// Shell execution requires no additional Pyodide download
-const out = await session.execute({
-  kind: 'shell',
-  input: 'echo "# Keepsake Letter" > /mnt/download/letter.md && ls /mnt/download',
-  context: { filesystem: vfs },
-});
+```bash
+npm install locus-runtime @guanhua097/locus-harness
 ```
 
-Pair `locus-runtime` with `createAgentSession` and `createModelClient` from **[locus-harness](https://github.com/boccchi2993/locus-harness)** to wire your app's existing model proxy and stream structured agent events directly into your own UI.
+**Release status:** these are the approved npm names. Public-registry installation has not yet been verified for this documentation revision; run this command after both releases are available. For prerelease evaluation, use the release owner's candidate tarballs. The repository remains named `locus-harness`; its npm package/import is `@guanhua097/locus-harness`.
+
+Save the module below as `headless.js` and import it from your frontend entry. Its asynchronous `main()` entry supports an `es2020` build target without top-level await. Serve over HTTPS or localhost in a browser with OPFS. Your same-origin `POST /api/chat` must accept OpenAI Chat Completions JSON (including `messages`, `tools`, `model`, and `stream`) and return compatible JSON or unbuffered SSE. The host backend authenticates the user, validates the model alias and tool schema, and attaches its provider key. An endpoint with another wire format needs an explicit request/response adapter. `/api/chat` is a host endpoint, not a route supplied by these packages.
+
+```js
+import { createRuntime, createWorkspace } from 'locus-runtime';
+import { OPFSWorkspace } from 'locus-runtime/workspace';
+import { PY_WORKER_SOURCE, GREP_WORKER_SOURCE } from 'locus-runtime/worker-assets';
+import { createModelClient, createAgentSession } from '@guanhua097/locus-harness';
+
+// Run in a bundled browser module on HTTPS or localhost, with OPFS support.
+// The host backend owns provider credentials; none are supplied to this module.
+export async function runHeadless(userText, { onEvent = console.log,
+  onDelta = console.log, signal } = {}) {
+  const root = await navigator.storage.getDirectory();
+  // Use a host-selected directory per user/character; never use model input here.
+  const desk = await root.getDirectoryHandle('locus-headless-demo', { create: true });
+  const vfs = createWorkspace();
+  vfs.mount('/home/locus', new OPFSWorkspace(desk, { name: 'desk' }), 'read-write');
+  // fork() freezes mount routing for this task; provider writes remain durable.
+  const filesystem = vfs.fork();
+  const outputPath = '/home/locus/note-' + crypto.randomUUID() + '.md';
+  const runtime = await createRuntime({ workerAssets: {
+    pyWorkerSource: PY_WORKER_SOURCE,
+    grepWorkerSource: GREP_WORKER_SOURCE,
+  } });
+  const execution = runtime.createSession();
+  const unsubscribe = execution.onStatus((status) => onEvent({
+    type: 'runtime_status', ...status,
+  }));
+  const client = createModelClient({
+    config: {
+      dialect: 'openai',
+      apiBase: 'https://host-model.invalid/v1', // Routing identity only.
+      model: 'host-default', // Your backend maps/validates this model alias.
+    },
+    // Ignore the adapter URL and headers: send only the serialized model body.
+    transport: async (_url, init) => fetch('/api/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
+      body: init.body,
+      signal: init.signal,
+    }),
+    relayEligible: () => false,
+  });
+  const definitions = [{
+    name: 'bash', description: 'Run a bounded shell command in the local workspace.',
+    inputSchema: {
+      type: 'object', properties: { input: { type: 'string' } },
+      required: ['input'], additionalProperties: false,
+    },
+  }, {
+    name: 'cloud_bash', description: 'Remote execution is not configured.',
+    inputSchema: {
+      type: 'object', properties: { input: { type: 'string' } },
+      required: ['input'], additionalProperties: false,
+    },
+  }];
+  let reason;
+  const agent = createAgentSession({
+    modelClient: (body, opts) => client.call({ ...body, model: client.config.model }, {
+      ...opts, onDelta, // Forward text/reasoning/tool-call SSE deltas to the host.
+    }),
+    toolPort: {
+      definitions: () => definitions,
+      async execute({ name, input, context }) {
+        const command = typeof input === 'string' ? input : input?.input;
+        if (name !== 'bash' || typeof command !== 'string') {
+          return { success: false, output: 'Tool unavailable or invalid input.' };
+        }
+        const result = await execution.execute({
+          kind: 'shell', input: command,
+          context: { ...context, cwd: '/home/locus' },
+        });
+        return { ...result, success: result.ok, backend: 'browser' };
+      },
+    },
+    descriptionPort: { describeCommands: () => execution.describeCommands() },
+    environmentNotes: () => 'Durable files: /home/locus. Remote execution unavailable.',
+    emit(event) {
+      if (event.type === 'task_end') reason = event.reason;
+      onEvent(event); // Includes tool_call, tool_result, assistant_text, task_end.
+    },
+  });
+  const throwIfAborted = () => {
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
+  };
+  const cancel = () => agent.cancel();
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    throwIfAborted();
+    const outputExists = await filesystem.exists(outputPath);
+    throwIfAborted(); // No await between this check and starting the task.
+    if (outputExists) throw new Error('Output path already exists');
+    await agent.run(userText + '\nRequired output file: ' + outputPath, { workspace: filesystem });
+    if (reason !== 'completed') throw new Error('Agent ended: ' + reason);
+    if (!(await filesystem.exists(outputPath))) throw new Error('Missing task output: ' + outputPath);
+    return { path: outputPath, text: await filesystem.read(outputPath) };
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    unsubscribe();
+    runtime.dispose('headless example finished');
+  }
+}
+
+// Return only this task's file. Render note.text as textContent in your UI.
+async function main() {
+  const note = await runHeadless(
+    'Use bash to write exactly Hello Locus to the required output file, then confirm.',
+    { onEvent: (event) => console.log('agent', event),
+      onDelta: (event) => console.log('model', event) },
+  );
+  console.log('Saved note:', note);
+}
+main().catch(console.error);
+```
+
+This is a single-task, text-file example: it allocates a unique `note-<UUID>.md` path for each task in a dedicated OPFS directory, requires that file to exist after completion, and returns `{ path, text }`. Conversation history stays in memory. Use host-selected per-user directories and your own persistence ports for longer-lived sessions. `onDelta` receives model SSE events; `onEvent` receives agent lifecycle and tool events. Pass an `AbortSignal` to cancel; completed filesystem writes remain. Shell/VFS work starts without downloading Pyodide; Python is lazy and requires the worker CSP and bootstrap assets described in the [Runtime README](https://github.com/boccchi2993/locus-runtime#deployment-notes-csp-assets).
 
 ---
 
