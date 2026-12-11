@@ -23,3 +23,19 @@ RAW LOG INDEX (unchanged original bytes):
 {"kind":"browser_corrected_run","file":".econ-local-raw/v2-functional-browser-with-url.txt","bytes":20823,"sha256":"c04db7eac235bcf126dafc27e757863b61a777f2c9672612f3ad9236e7d274a8"}
 HTTP original/publication hashes and receipt equality: raw-log-manifest.json.
 Published audit text uses LF; original raw outputs are retained unchanged in .econ-local-raw/.
+
+FINAL HORCRUX METRIC CORRECTION, 2026-12-11; baseline 0581b8695f6c82f6858a0f3b0d836dccd58dd020
+PASS: 140 relative file/anchor links; five entry links.
+PASS: four aligned main sections; six identical monetary rows; three identical formula blocks.
+PASS: 14 cited external URLs have dated HTTP 200 receipts, title/byline review, and body hashes.
+PASS: named Product/Runtime/Harness contract paths exist at their stated checkout revisions.
+PASS: cost-model JSON matches recomputation; gross usage and illustrative edge are separated.
+PASS: authoritative PDF first-page author order, 17 retained response snapshot hashes, and raw/LF receipt equality.
+PASS: both free cohorts, Modal region/minimum/credit scope and E2B concurrency extrapolation are explicit.
+PASS: five entry documents avoid unsupported speed/XSS/round-count claims; ordinary UI and streaming-fixture prerequisites match real entry points.
+PASS: Horcrux body metric split and separate final GET raw/LF hashes agree; costs and formulas remain aligned.
+PASS: all five Horcrux authors occur on original PDF first page.
+PASS: cost script and cost-model JSON are byte-unchanged from baseline. No functional source, DECISIONS, or other entry document changed in this correction.
+PASS: default git diff --check passed. No probe, browser, or functional test was rerun for this documentation-only metric correction.
+{"raw_validation_file":".econ-local-raw/final-horcrux-validation-raw.txt","bytes":1715,"sha256":"314cba810c62216af410ea1359a88b5e1b5f39d8fe9c6c3e58828eff4ca80dd1"}
+Original-paper HTTP receipt: horcrux-paper-http.jsonl; status 200; PDF SHA-256 d9edfeb3bc0f1e9e048342a602d61cd945513a9b37fdd9ca5780429e5d821770.

@@ -572,7 +572,8 @@
     ],
     "checks": [
       "Visible byline and BibTeX establish title, all five authors, venue and year.",
-      "Abstract reports median client computation/page-load improvements. This is client-side parallelization evidence, not a Locus or cloud-cost benchmark."
+      "The abstract aggregates load-time improvement as 18-37%; it does not establish that entire range for the individual Page Load Time metric. The separately fetched original paper, section 6/6.2, is authoritative for the metric split.",
+      "Cold-cache median computation-delay reductions are 31-44%; Page Load Time improves 18-29%; Speed Index improves 24-37%. These are client-parallelization results, not Locus or cloud-cost benchmarks."
     ],
     "http_get": {
       "id": "horcrux",
@@ -588,5 +589,52 @@
     },
     "method": "GET",
     "snapshot_sha256": "d23648d9aa0542bfcc6a555511515e0de3ca24483c84990ebe27c8c72759b215"
+  },
+  {
+    "id": "horcrux-paper",
+    "title": "Horcrux: Automatic JavaScript Parallelism for Resource-Efficient Web Computation",
+    "authors": [
+      "Shaghayegh Mardani",
+      "Ayush Goel",
+      "Ronny Ko",
+      "Harsha V. Madhyastha",
+      "Ravi Netravali"
+    ],
+    "venue": "15th USENIX Symposium on Operating Systems Design and Implementation (OSDI 21)",
+    "year": 2021,
+    "literal_excerpts": [
+      "page load time and Speed Index improvements of 18-29% and 24-37%"
+    ],
+    "verified_fields": {
+      "evaluation": "section 6/6.2, cold browser caches",
+      "median_browser_computation_delay_reduction_percent": "31-44",
+      "median_page_load_time_improvement_percent": "18-29",
+      "median_speed_index_improvement_percent": "24-37",
+      "pages": "over 650",
+      "phones": 3,
+      "networks": [
+        "LTE",
+        "WiFi"
+      ]
+    },
+    "checks": [
+      "Original PDF title and full author list match the landing page.",
+      "Section 6 summary and 6.2 separate TCT, PLT and SI; Figures 7 and 8 are cold-cache results.",
+      "Abstract/conclusion use the combined 18-37% load-time range. The bilingual document now uses the body’s distinct PLT and SI ranges."
+    ],
+    "http_get": {
+      "id": "horcrux-paper",
+      "method": "GET",
+      "requested_url": "https://www.usenix.org/system/files/osdi21-mardani.pdf",
+      "url": "https://www.usenix.org/system/files/osdi21-mardani.pdf",
+      "status": 200,
+      "date": "2026-12-11",
+      "fetched_at": "2026-12-11T12:53:51.7971605Z",
+      "snapshot_file": ".econ-local-raw/horcrux-paper.pdf",
+      "sha256": "d9edfeb3bc0f1e9e048342a602d61cd945513a9b37fdd9ca5780429e5d821770",
+      "bytes": 854315
+    },
+    "method": "GET",
+    "snapshot_sha256": "d9edfeb3bc0f1e9e048342a602d61cd945513a9b37fdd9ca5780429e5d821770"
   }
 ]
