@@ -2,7 +2,7 @@
   <!-- File card for a `sandbox:` link in a message or a task-output row.
        The card mounts BEFORE the VFS stat resolves (state="checking") and
        then settles: an existing regular file shows name/size + actions, a
-       missing path degrades to the grey, non-clickable 文件不存在 line.
+       missing path degrades to the grey, non-clickable File not found line.
        Everything dynamic is text interpolation — the path in the title
        attribute arrives through Vue's attribute binding, never v-html. -->
   <span
@@ -15,7 +15,7 @@
       <path d="M9.5 1.5V5H13"/>
       <path d="m5.5 8 5 5m0-5-5 5"/>
     </svg>
-    <span class="file-card-missing-text">文件不存在:{{ path }}</span>
+    <span class="file-card-missing-text">File not found: {{ path }}</span>
   </span>
   <span v-else class="file-card" :data-state="status" :data-testid="'file-card-' + testId">
     <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">

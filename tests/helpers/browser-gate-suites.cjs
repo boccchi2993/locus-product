@@ -13,6 +13,7 @@ const SUITES = [
   // the two-step uninstall over the REAL built app.
   'e2e-capability-ui.cjs',
   'e2e-responsive.cjs',
+  'e2e-mobile-layout.cjs',
   'e2e-grep.cjs',
   'e2e-approval.cjs',
   'e2e-network.cjs',
@@ -70,7 +71,7 @@ const SUITES = [
   // code block with Copy, ordered list, GFM table, protocol-allowlisted
   // links (javascript: stays literal), sandbox: file cards (existing /
   // missing) over the real VFS, the GLOBAL import confirm dialog over a
-  // REAL fixture .locus (Cancel, nothing installed), the 本次生成的文件
+  // REAL fixture .locus (Cancel, nothing installed), the Files created in this task
   // row (sandbox dedupe) and no horizontal page scroll at 390×844.
   'e2e-render.cjs',
   // C3 phase-2 MCP browser e2e: the REAL chain over the REAL built app —

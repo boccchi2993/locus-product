@@ -2,7 +2,7 @@
 //  @MENTIONS — capability mention recognition (owner task 2026-10-29)
 //
 //  A user names a capability inside the composer draft with
-//  "@<capability id>" ("@charts @deepseek-web 帮我…"). Recognition is a
+//  "@<capability id>" ("@charts @deepseek-web plot sales…"). Recognition is a
 //  PURE function of (text, installed ids) — no Vue, no DOM, no store —
 //  so the composer popup, the mirror highlight, the send-time enable
 //  pass and the timeline all see exactly the same mentions.
@@ -11,13 +11,13 @@
 //    - a mention is "@" immediately followed by a capability id;
 //    - the "@" must sit at the text start OR after a character that is
 //      NOT an ASCII letter/digit/./_/- . Whitespace, Chinese text and
-//      full-width punctuation are all legal boundaries ("用@charts画个图"
-//      mentions charts). An ASCII word character before the "@" glues it
+//      full-width punctuation are all legal boundaries. A mention can sit directly
+//      inside a CJK sentence. An ASCII word character before the "@" glues it
 //      into a longer token — "a@charts" and email addresses never mention;
 //    - ids are [a-z0-9._-]; after the id the text must end, or continue
 //      with whitespace/punctuation/ANY non-ASCII character. Only an
 //      immediately following ASCII LETTER glues the id into a longer word
-//      ("@chartsX" stays plain text; "@charts中文" mentions charts);
+//      ("@chartsX" stays plain text; a Han character after "@charts" keeps the mention);
 //    - only INSTALLED ids count; an unrecognized "@xxx" stays plain text
 //      (no highlight, no enable, nothing at all);
 //    - when the maximal id run is not installed, trailing [._-]
@@ -39,7 +39,7 @@ function isIdChar(ch) {
 // user@example.com, foo.@bar) and never starts a mention; anything else —
 // whitespace, start of text, Chinese, full-width punctuation, other ASCII
 // punctuation like "("/"," — is a legal boundary (owner decision
-// 2026-10-29: CJK users write 用@charts画个图 without spaces).
+// 2026-10-29: CJK users can omit spaces around a mention).
 function isAsciiWordChar(ch) {
   return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
     || (ch >= '0' && ch <= '9') || ch === '.' || ch === '_' || ch === '-';
@@ -50,7 +50,7 @@ function isMentionStart(text, at) {
 }
 
 // A mention must not run into a longer ASCII word: an immediately
-// following ASCII LETTER kills the mention. Non-ASCII letters (中文, é)
+// following ASCII LETTER kills the mention. Non-ASCII letters (including Han characters)
 // and punctuation terminate it cleanly — again the CJK no-space rule.
 // Digits and ascii lowercase can never actually reach this check (they
 // are id chars, consumed by the maximal run).

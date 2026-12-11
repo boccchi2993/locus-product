@@ -291,7 +291,7 @@
     check('U23 button cancel ends task cancelled',
       L.store.conversations.find((c) => c.id === L.store.liveConversationId).status === 'cancelled');
     check('U24 cancel warning visible',
-      $$('.item-warning').some((el) => /取消|cancel/i.test(el.textContent)));
+      $$('.item-warning').some((el) => /cancel/i.test(el.textContent)));
 
     // ---------- cancel via REAL Escape keydown ----------
     window.__e2eReplies.push((body, opts) => new Promise((resolve, reject) => {
@@ -503,7 +503,7 @@
     check('P2 max output token limit is optional and blank by default',
       !!maxTokensInput && !maxTokensInput.required && maxTokensInput.value === ''
       && maxTokensInput.placeholder === 'Model default'
-      && maxTokensInput.closest('.field')?.textContent.includes('Anthropic 协议留空自动使用安全默认值'));
+      && maxTokensInput.closest('.field')?.textContent.includes('Anthropic uses a safe default when this field is blank.'));
     const renewalToggle = $('[data-testid="set-limit-renewals"]');
     check('P2 renewal cap is off by default and hides its number field',
       !!renewalToggle && !renewalToggle.checked && !$('[data-testid="set-max-renewals"]'));

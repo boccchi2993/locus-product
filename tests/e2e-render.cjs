@@ -6,7 +6,7 @@
 //     fenced code block + Copy, ordered list, GFM table, http link,
 //     javascript: literal, sandbox: file cards (existing / missing), the
 //     global import confirm dialog over a REAL fixture .locus (Cancel),
-//     and the 本次生成的文件 row with sandbox dedupe;
+//     and the Files created in this task row with sandbox dedupe;
 //   phase 2 (390×844) — wide table + long code line + cards must not
 //     widen the page.
 // The REAL .locus is built runner-side (tests/helpers/locus-fixtures.mjs)
