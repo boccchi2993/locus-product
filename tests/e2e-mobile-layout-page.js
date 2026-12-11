@@ -393,7 +393,9 @@
       check('enable failure wraps and scrolls within the dialog', body.scrollTop > 0 && body.scrollWidth <= body.clientWidth,
         { scrollTop: body.scrollTop, scrollWidth: body.scrollWidth, clientWidth: body.clientWidth });
       hit('enable failure Close remains visible', $(cancel));
+      body.scrollTop = 0;
     } else if (scene === 'file-delivery') {
+      actions.closeDrawers();
       store.settingsOpen = false;
       if (store.capabilityImport) actions.cancelCapabilityImport();
       actions.newTask();
@@ -414,7 +416,7 @@
       const files = () => $('[data-testid="task-output-files"]');
       await until(() => missingCard() && files() && $('.file-card[data-state="ok"]'));
       const card = $$('[data-state="ok"].file-card').find((el) => el.textContent.includes('report-outline.txt'));
-      check('existing sandbox link shows a file card and Download', !!card?.querySelector('button'));
+      await show(card?.querySelector('button'), 'existing sandbox file card Download is reachable');
       check('missing sandbox link shows English copy without an action',
         missingCard().textContent.trim() === 'File not found: ' + missing && !missingCard().querySelector('button'));
       check('task output row lists new files once and uses English copy',
