@@ -84,7 +84,7 @@ npm install locus-runtime @guanhua097/locus-harness
 
 **发布状态：**以上是已确认的 npm 包名。本次文档修订尚未验证公网 registry 安装；请在两个包发布后执行。发布前可使用发包负责人提供的候选 tarball。仓库仍名为 `locus-harness`，npm 包名与导入路径为 `@guanhua097/locus-harness`。
 
-将下面的模块保存为 `headless.js`，由前端入口导入；使用 HTTPS 或 localhost，并选用支持 OPFS 的浏览器。宿主同源 `POST /api/chat` 需接收 OpenAI Chat Completions JSON（含 `messages`、`tools`、`model`、`stream`），返回兼容 JSON 或不缓冲的 SSE。宿主后端负责用户认证、模型别名与工具 schema 校验，并附加服务商密钥。其他接口格式需显式适配请求和响应。`/api/chat` 是宿主接口，并非这些包提供的路由。
+将下面的模块保存为 `headless.js`，由前端入口导入；异步 `main()` 入口不使用顶层 await，可用于 `es2020` 构建目标；使用 HTTPS 或 localhost，并选用支持 OPFS 的浏览器。宿主同源 `POST /api/chat` 需接收 OpenAI Chat Completions JSON（含 `messages`、`tools`、`model`、`stream`），返回兼容 JSON 或不缓冲的 SSE。宿主后端负责用户认证、模型别名与工具 schema 校验，并附加服务商密钥。其他接口格式需显式适配请求和响应。`/api/chat` 是宿主接口，并非这些包提供的路由。
 
 ```js
 import { createRuntime, createWorkspace } from 'locus-runtime';
@@ -103,6 +103,7 @@ export async function runHeadless(userText, { onEvent = console.log,
   vfs.mount('/home/locus', new OPFSWorkspace(desk, { name: 'desk' }), 'read-write');
   // fork() freezes mount routing for this task; provider writes remain durable.
   const filesystem = vfs.fork();
+  const outputPath = '/home/locus/note-' + crypto.randomUUID() + '.md';
   const runtime = await createRuntime({ workerAssets: {
     pyWorkerSource: PY_WORKER_SOURCE,
     grepWorkerSource: GREP_WORKER_SOURCE,
@@ -121,7 +122,7 @@ export async function runHeadless(userText, { onEvent = console.log,
     transport: async (_url, init) => fetch('/api/chat', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
       body: init.body,
       signal: init.signal,
     }),
@@ -170,9 +171,11 @@ export async function runHeadless(userText, { onEvent = console.log,
   signal?.addEventListener('abort', cancel, { once: true });
   try {
     if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-    await agent.run(userText, { workspace: filesystem });
+    if (await filesystem.exists(outputPath)) throw new Error('Output path already exists');
+    await agent.run(userText + '\nRequired output file: ' + outputPath, { workspace: filesystem });
     if (reason !== 'completed') throw new Error('Agent ended: ' + reason);
-    return await filesystem.read('/home/locus/note.md');
+    if (!(await filesystem.exists(outputPath))) throw new Error('Missing task output: ' + outputPath);
+    return { path: outputPath, text: await filesystem.read(outputPath) };
   } finally {
     signal?.removeEventListener('abort', cancel);
     unsubscribe();
@@ -180,16 +183,19 @@ export async function runHeadless(userText, { onEvent = console.log,
   }
 }
 
-// The returned file is OPFS text, not assistant prose. Render it as textContent.
-const note = await runHeadless(
-  'Use bash to write exactly Hello Locus to /home/locus/note.md, then confirm.',
-  { onEvent: (event) => console.log('agent', event),
-    onDelta: (event) => console.log('model', event) },
-);
-console.log('Saved note:', note);
+// Return only this task's file. Render note.text as textContent in your UI.
+async function main() {
+  const note = await runHeadless(
+    'Use bash to write exactly Hello Locus to the required output file, then confirm.',
+    { onEvent: (event) => console.log('agent', event),
+      onDelta: (event) => console.log('model', event) },
+  );
+  console.log('Saved note:', note);
+}
+main().catch(console.error);
 ```
 
-这是单任务文本文件示例：`note.md` 写入专用 OPFS 目录，对话历史保留在内存。长期会话请使用宿主选择的逐用户目录与持久化端口。`onDelta` 接收模型 SSE 事件，`onEvent` 接收 Agent 生命周期和工具事件。传入 `AbortSignal` 可取消任务；已经完成的文件写入会保留。Shell/VFS 执行无需下载 Pyodide；Python 按需启动，其 Worker CSP 与启动资源要求见 [Runtime README](https://github.com/boccchi2993/locus-runtime#deployment-notes-csp-assets)。
+这是单任务文本文件示例：每次任务在专用 OPFS 目录中分配独立的 `note-<UUID>.md` 路径，结束后必须确认本次文件实际存在，并返回 `{ path, text }`，对话历史保留在内存。长期会话请使用宿主选择的逐用户目录与持久化端口。`onDelta` 接收模型 SSE 事件，`onEvent` 接收 Agent 生命周期和工具事件。传入 `AbortSignal` 可取消任务；已经完成的文件写入会保留。Shell/VFS 执行无需下载 Pyodide；Python 按需启动，其 Worker CSP 与启动资源要求见 [Runtime README](https://github.com/boccchi2993/locus-runtime#deployment-notes-csp-assets)。
 
 ---
 

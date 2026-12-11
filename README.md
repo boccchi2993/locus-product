@@ -84,7 +84,7 @@ npm install locus-runtime @guanhua097/locus-harness
 
 **Release status:** these are the approved npm names. Public-registry installation has not yet been verified for this documentation revision; run this command after both releases are available. For prerelease evaluation, use the release owner's candidate tarballs. The repository remains named `locus-harness`; its npm package/import is `@guanhua097/locus-harness`.
 
-Save the module below as `headless.js` and import it from your frontend entry. Serve over HTTPS or localhost in a browser with OPFS. Your same-origin `POST /api/chat` must accept OpenAI Chat Completions JSON (including `messages`, `tools`, `model`, and `stream`) and return compatible JSON or unbuffered SSE. The host backend authenticates the user, validates the model alias and tool schema, and attaches its provider key. An endpoint with another wire format needs an explicit request/response adapter. `/api/chat` is a host endpoint, not a route supplied by these packages.
+Save the module below as `headless.js` and import it from your frontend entry. Its asynchronous `main()` entry supports an `es2020` build target without top-level await. Serve over HTTPS or localhost in a browser with OPFS. Your same-origin `POST /api/chat` must accept OpenAI Chat Completions JSON (including `messages`, `tools`, `model`, and `stream`) and return compatible JSON or unbuffered SSE. The host backend authenticates the user, validates the model alias and tool schema, and attaches its provider key. An endpoint with another wire format needs an explicit request/response adapter. `/api/chat` is a host endpoint, not a route supplied by these packages.
 
 ```js
 import { createRuntime, createWorkspace } from 'locus-runtime';
@@ -103,6 +103,7 @@ export async function runHeadless(userText, { onEvent = console.log,
   vfs.mount('/home/locus', new OPFSWorkspace(desk, { name: 'desk' }), 'read-write');
   // fork() freezes mount routing for this task; provider writes remain durable.
   const filesystem = vfs.fork();
+  const outputPath = '/home/locus/note-' + crypto.randomUUID() + '.md';
   const runtime = await createRuntime({ workerAssets: {
     pyWorkerSource: PY_WORKER_SOURCE,
     grepWorkerSource: GREP_WORKER_SOURCE,
@@ -121,7 +122,7 @@ export async function runHeadless(userText, { onEvent = console.log,
     transport: async (_url, init) => fetch('/api/chat', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
       body: init.body,
       signal: init.signal,
     }),
@@ -170,9 +171,11 @@ export async function runHeadless(userText, { onEvent = console.log,
   signal?.addEventListener('abort', cancel, { once: true });
   try {
     if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-    await agent.run(userText, { workspace: filesystem });
+    if (await filesystem.exists(outputPath)) throw new Error('Output path already exists');
+    await agent.run(userText + '\nRequired output file: ' + outputPath, { workspace: filesystem });
     if (reason !== 'completed') throw new Error('Agent ended: ' + reason);
-    return await filesystem.read('/home/locus/note.md');
+    if (!(await filesystem.exists(outputPath))) throw new Error('Missing task output: ' + outputPath);
+    return { path: outputPath, text: await filesystem.read(outputPath) };
   } finally {
     signal?.removeEventListener('abort', cancel);
     unsubscribe();
@@ -180,16 +183,19 @@ export async function runHeadless(userText, { onEvent = console.log,
   }
 }
 
-// The returned file is OPFS text, not assistant prose. Render it as textContent.
-const note = await runHeadless(
-  'Use bash to write exactly Hello Locus to /home/locus/note.md, then confirm.',
-  { onEvent: (event) => console.log('agent', event),
-    onDelta: (event) => console.log('model', event) },
-);
-console.log('Saved note:', note);
+// Return only this task's file. Render note.text as textContent in your UI.
+async function main() {
+  const note = await runHeadless(
+    'Use bash to write exactly Hello Locus to the required output file, then confirm.',
+    { onEvent: (event) => console.log('agent', event),
+      onDelta: (event) => console.log('model', event) },
+  );
+  console.log('Saved note:', note);
+}
+main().catch(console.error);
 ```
 
-This is a single-task, text-file example: it persists `note.md` in a dedicated OPFS directory and keeps conversation history in memory. Use host-selected per-user directories and your own persistence ports for longer-lived sessions. `onDelta` receives model SSE events; `onEvent` receives agent lifecycle and tool events. Pass an `AbortSignal` to cancel; completed filesystem writes remain. Shell/VFS work starts without downloading Pyodide; Python is lazy and requires the worker CSP and bootstrap assets described in the [Runtime README](https://github.com/boccchi2993/locus-runtime#deployment-notes-csp-assets).
+This is a single-task, text-file example: it allocates a unique `note-<UUID>.md` path for each task in a dedicated OPFS directory, requires that file to exist after completion, and returns `{ path, text }`. Conversation history stays in memory. Use host-selected per-user directories and your own persistence ports for longer-lived sessions. `onDelta` receives model SSE events; `onEvent` receives agent lifecycle and tool events. Pass an `AbortSignal` to cancel; completed filesystem writes remain. Shell/VFS work starts without downloading Pyodide; Python is lazy and requires the worker CSP and bootstrap assets described in the [Runtime README](https://github.com/boccchi2993/locus-runtime#deployment-notes-csp-assets).
 
 ---
 
