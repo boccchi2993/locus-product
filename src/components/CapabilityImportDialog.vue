@@ -12,12 +12,14 @@
        block; no Markdown rendering. Behavior, copy and data-testids are
        unchanged from the settings-panel dialog this was extracted from. -->
   <div v-if="store.capabilityImport" class="capability-import-overlay">
-    <div class="capability-import-dialog" data-testid="capability-import-dialog">
+    <div class="capability-import-dialog" role="dialog" aria-labelledby="capability-import-title" data-testid="capability-import-dialog">
       <template v-if="store.capabilityImport.diagnostics">
-        <div class="capability-import-title">This package cannot be imported</div>
-        <div data-testid="capability-import-diagnostics">
-          <div v-for="(d, i) in store.capabilityImport.diagnostics" :key="i" class="hint">
-            {{ d.code }}: {{ d.message }}
+        <div class="capability-import-content">
+          <div id="capability-import-title" class="capability-import-title">This package cannot be imported</div>
+          <div data-testid="capability-import-diagnostics">
+            <div v-for="(d, i) in store.capabilityImport.diagnostics" :key="i" class="hint">
+              {{ d.code }}: {{ d.message }}
+            </div>
           </div>
         </div>
         <div class="capability-row capability-import-actions">
@@ -25,53 +27,57 @@
         </div>
       </template>
       <template v-else-if="importSummary && importSummary.kind === 'same'">
-        <div class="capability-import-title">Import capability package</div>
-        <div class="hint">This exact package is already installed.</div>
+        <div class="capability-import-content">
+          <div id="capability-import-title" class="capability-import-title">Import capability package</div>
+          <div class="hint">This exact package is already installed.</div>
+        </div>
         <div class="capability-row capability-import-actions">
           <button class="rail-btn" type="button" data-testid="capability-import-cancel" @click="cancelCapabilityImport()">Close</button>
         </div>
       </template>
       <template v-else-if="importSummary">
-        <div class="capability-import-title">Import capability package</div>
-        <div class="hint"><span class="mono">{{ importSummary.id }}</span> · <span class="mono">{{ importSummary.version }}</span></div>
-        <div class="hint">Author (self-declared): {{ importSummary.author }}</div>
-        <div class="hint">Purpose: {{ importSummary.purpose }}</div>
-        <div class="hint">Plugins ({{ importSummary.components.plugins.length }}): {{ displayNames(importSummary.components.plugins) }}</div>
-        <div class="hint">Skills ({{ importSummary.components.skills.length }}): {{ displayNames(importSummary.components.skills) }}</div>
-        <!-- C3 phase-2 §5.2.1: under the MCP line, list every endpoint the
-             package declares — the user confirms THIS before committing. -->
-        <div class="hint">MCP ({{ importSummary.components.mcps.length }}): {{ displayNames(importSummary.components.mcps) }}</div>
-        <div v-for="m in importSummary.components.mcps" :key="'mcp-endpoint-' + m.id" class="hint"
-          :data-testid="'capability-import-mcp-endpoint-' + m.id">
-          <template v-if="m.url">{{ m.displayName }} → <span class="mono">{{ m.url }}</span>
-            ({{ m.auth || 'bearer' }}<template v-if="m.credential">,
-            credential <span class="mono">{{ m.credential.name }}</span></template>)</template>
-          <template v-else>{{ m.displayName }} → no endpoint (this server cannot be connected)</template>
-        </div>
-        <div class="hint">Files: {{ importSummary.fileCount }} · {{ humanSize(importSummary.totalBytes) }}</div>
-        <div v-if="importSummary.kind === 'replace' && importSummary.existing" class="hint">
-          Replaces version {{ importSummary.existing.version }} with {{ importSummary.version }}.
-        </div>
-        <div v-if="importSummary.kind === 'replace' && importSummary.existing && importSummary.existing.enabled" class="hint">
-          It will be re-enabled after the replacement.
-        </div>
-        <div v-if="importSummary.kind === 'replace' && importSummary.orphanedSkills && importSummary.orphanedSkills.length"
-          class="hint" data-testid="capability-import-orphans">
-          No longer included: {{ importSummary.orphanedSkills.join(', ') }}.
-          Their files stay under /home/locus/.skills/{{ importSummary.id }}/ but will not be used.
-        </div>
-        <div v-if="importSummary.needsMismatchAcceptance" class="hint storage-notice" data-testid="capability-import-mismatch">
-          The package content does not match its LOCUS.md file list:
-          {{ (importSummary.mismatched || []).join(', ') }}.
-          Continue only if you trust this change; it will be recorded in the package changelog.
-        </div>
-        <details class="capability-import-body-wrap">
-          <summary data-testid="capability-import-body-toggle">Show package content (LOCUS.md)</summary>
-          <pre class="capability-import-body" data-testid="capability-import-body">{{ importSummary.body }}</pre>
-        </details>
-        <div class="hint">Importing runs this package's code inside Locus's Python environment.</div>
-        <div v-if="store.capabilityImport.error" class="hint storage-notice" data-testid="capability-import-error">
-          {{ store.capabilityImport.error }}
+        <div class="capability-import-content">
+          <div id="capability-import-title" class="capability-import-title">Import capability package</div>
+          <div class="hint"><span class="mono">{{ importSummary.id }}</span> · <span class="mono">{{ importSummary.version }}</span></div>
+          <div class="hint">Author (self-declared): {{ importSummary.author }}</div>
+          <div class="hint">Purpose: {{ importSummary.purpose }}</div>
+          <div class="hint">Plugins ({{ importSummary.components.plugins.length }}): {{ displayNames(importSummary.components.plugins) }}</div>
+          <div class="hint">Skills ({{ importSummary.components.skills.length }}): {{ displayNames(importSummary.components.skills) }}</div>
+          <!-- C3 phase-2 §5.2.1: under the MCP line, list every endpoint the
+               package declares — the user confirms THIS before committing. -->
+          <div class="hint">MCP ({{ importSummary.components.mcps.length }}): {{ displayNames(importSummary.components.mcps) }}</div>
+          <div v-for="m in importSummary.components.mcps" :key="'mcp-endpoint-' + m.id" class="hint"
+            :data-testid="'capability-import-mcp-endpoint-' + m.id">
+            <template v-if="m.url">{{ m.displayName }} → <span class="mono">{{ m.url }}</span>
+              ({{ m.auth || 'bearer' }}<template v-if="m.credential">,
+              credential <span class="mono">{{ m.credential.name }}</span></template>)</template>
+            <template v-else>{{ m.displayName }} → no endpoint (this server cannot be connected)</template>
+          </div>
+          <div class="hint">Files: {{ importSummary.fileCount }} · {{ humanSize(importSummary.totalBytes) }}</div>
+          <div v-if="importSummary.kind === 'replace' && importSummary.existing" class="hint">
+            Replaces version {{ importSummary.existing.version }} with {{ importSummary.version }}.
+          </div>
+          <div v-if="importSummary.kind === 'replace' && importSummary.existing && importSummary.existing.enabled" class="hint">
+            It will be re-enabled after the replacement.
+          </div>
+          <div v-if="importSummary.kind === 'replace' && importSummary.orphanedSkills && importSummary.orphanedSkills.length"
+            class="hint" data-testid="capability-import-orphans">
+            No longer included: {{ importSummary.orphanedSkills.join(', ') }}.
+            Their files stay under /home/locus/.skills/{{ importSummary.id }}/ but will not be used.
+          </div>
+          <div v-if="importSummary.needsMismatchAcceptance" class="hint storage-notice" data-testid="capability-import-mismatch">
+            The package content does not match its LOCUS.md file list:
+            {{ (importSummary.mismatched || []).join(', ') }}.
+            Continue only if you trust this change; it will be recorded in the package changelog.
+          </div>
+          <details class="capability-import-body-wrap">
+            <summary data-testid="capability-import-body-toggle">Show package content (LOCUS.md)</summary>
+            <pre class="capability-import-body" data-testid="capability-import-body">{{ importSummary.body }}</pre>
+          </details>
+          <div class="hint">Importing runs this package's code inside Locus's Python environment.</div>
+          <div v-if="store.capabilityImport.error" class="hint storage-notice" data-testid="capability-import-error">
+            {{ store.capabilityImport.error }}
+          </div>
         </div>
         <div class="capability-row capability-import-actions">
           <button class="rail-btn" type="button" data-testid="capability-import-cancel" @click="cancelCapabilityImport()">Cancel</button>
@@ -88,81 +94,83 @@
              "done". D12: the SAME branch hosts the connect-credentials
              step; an enableError is shown above it when present. -->
         <template v-if="importConnectActive">
-          <div v-if="importCommit.enableError" class="hint storage-notice" data-testid="capability-import-enable-error">{{ importCommit.enableError }}</div>
-          <div class="capability-import-title">Connect credentials and servers</div>
-          <div class="hint">This package declares credentials and external servers that are not connected yet. You can also connect them later on the capability card.</div>
-          <!-- D15: each credential row renders the SHARED CredentialConnectPanel
-               (the same component as the settings dialog and the in-task card):
-               the label and $NAME, the package's prompt copy as the provider's
-               explanation, Locus's send rule, the save option. The typed value
-               lives only inside the panel; the bottom Connect submits every
-               filled panel. -->
-          <div v-for="row in importConnectRows" :key="row.name" class="cred-item"
-            :data-testid="'import-credential-row-' + row.name">
-            <div class="capability-row cred-row">
-              <span class="cred-label">{{ row.label }}</span>
-              <span class="mono">${{ row.name }}</span>
-              <span v-if="row.done" class="capability-state" data-state="connected"
-                :data-testid="'import-credential-state-' + row.name">
-                {{ row.last4 ? 'Connected ····' + row.last4 : 'Connected' }}</span>
+          <div class="capability-import-content">
+            <div v-if="importCommit.enableError" class="hint storage-notice" data-testid="capability-import-enable-error">{{ importCommit.enableError }}</div>
+            <div id="capability-import-title" class="capability-import-title">Connect credentials and servers</div>
+            <div class="hint">This package declares credentials and external servers that are not connected yet. You can also connect them later on the capability card.</div>
+            <!-- D15: each credential row renders the SHARED CredentialConnectPanel
+                 (the same component as the settings dialog and the in-task card):
+                 the label and $NAME, the package's prompt copy as the provider's
+                 explanation, Locus's send rule, the save option. The typed value
+                 lives only inside the panel; the bottom Connect submits every
+                 filled panel. -->
+            <div v-for="row in importConnectRows" :key="row.name" class="cred-item"
+              :data-testid="'import-credential-row-' + row.name">
+              <div class="capability-row cred-row">
+                <span class="cred-label">{{ row.label }}</span>
+                <span class="mono">${{ row.name }}</span>
+                <span v-if="row.done" class="capability-state" data-state="connected"
+                  :data-testid="'import-credential-state-' + row.name">
+                  {{ row.last4 ? 'Connected ····' + row.last4 : 'Connected' }}</span>
+              </div>
+              <CredentialConnectPanel
+                v-if="!row.done"
+                :ref="(el) => setCredPanelRef(row.name, el)"
+                :declaration="row.decl"
+                flavor="firstConnect"
+                :provider-label="capabilityDisplayName"
+                testid-prefix="import-credential"
+                :testid-suffix="'-' + row.name"
+                hide-cancel
+                :busy="importConnectBusy"
+                busy-label="Connecting…"
+                :error="row.error"
+                @confirm="(v) => connectOneImportCredential(row, v)"
+              />
             </div>
-            <CredentialConnectPanel
-              v-if="!row.done"
-              :ref="(el) => setCredPanelRef(row.name, el)"
-              :declaration="row.decl"
-              flavor="firstConnect"
-              :provider-label="capabilityDisplayName"
-              testid-prefix="import-credential"
-              :testid-suffix="'-' + row.name"
-              hide-cancel
-              :busy="importConnectBusy"
-              busy-label="Connecting…"
-              :error="row.error"
-              @confirm="(v) => connectOneImportCredential(row, v)"
-            />
-          </div>
-          <!-- C3 phase-2 §5.2.2–5.2.6: the SAME step lists the package's
-               MCP servers — display name, capability, address, the consent
-               sentence (its bolded MUST line emphasized), a token input
-               when the server's credential is not connected yet, and a
-               per-row Connect. Connecting never touches the network. -->
-          <div v-for="row in importMcpConnectRows" :key="'mcp-' + row.serverId" class="cred-item"
-            :data-testid="'import-mcp-row-' + row.serverId">
-            <div class="capability-row cred-row">
-              <span class="cred-label">{{ row.displayName }}</span>
-              <span class="mono">{{ row.url }}</span>
-              <span v-if="row.done" class="capability-state" data-state="connected"
-                :data-testid="'import-mcp-state-' + row.serverId">Connected</span>
-            </div>
-            <div class="hint">Part of capability <span class="mono">{{ row.capabilityId }}</span>.</div>
-            <div v-if="row.credentialConnected" class="hint"
-              :data-testid="'import-mcp-uses-credential-' + row.serverId">
-              Uses connected credential {{ row.credential }}<template v-if="row.last4"> (••••{{ row.last4 }})</template>.
-            </div>
-            <!-- D15: the SHARED panel with the §5.2 consent sentence (its
-                 bolded MUST line) and the fixed endpoint; the per-row Connect
-                 is the panel's confirm button. Connect is VERIFIED against the
-                 real server before the row reads Connected. -->
-            <CredentialConnectPanel
-              v-if="!row.done && !row.credentialConnected"
-              :ref="(el) => setMcpPanelRef(row.serverId, el)"
-              :declaration="row.decl"
-              :flavor="row.flavor"
-              :server="{ id: row.serverId, displayName: row.displayName, url: row.url }"
-              :provider-label="row.displayName"
-              fallback-title="Connect external server"
-              testid-prefix="import-mcp"
-              :testid-suffix="'-' + row.serverId"
-              :confirm-testid="'import-mcp-connect-' + row.serverId"
-              hide-cancel
-              :busy="importConnectBusy"
-              busy-label="Verifying…"
-              :error="row.error"
-              @confirm="(v) => connectOneImportMcp(row, v)"
-            />
-            <div v-if="row.credentialConnected" class="capability-row capability-import-actions">
-              <button class="rail-btn" type="button" :disabled="row.done || importConnectBusy"
-                :data-testid="'import-mcp-connect-' + row.serverId" @click="connectOneImportMcp(row, { value: '', remember: true })">Connect</button>
+            <!-- C3 phase-2 §5.2.2–5.2.6: the SAME step lists the package's
+                 MCP servers — display name, capability, address, the consent
+                 sentence (its bolded MUST line emphasized), a token input
+                 when the server's credential is not connected yet, and a
+                 per-row Connect. Connecting never touches the network. -->
+            <div v-for="row in importMcpConnectRows" :key="'mcp-' + row.serverId" class="cred-item"
+              :data-testid="'import-mcp-row-' + row.serverId">
+              <div class="capability-row cred-row">
+                <span class="cred-label">{{ row.displayName }}</span>
+                <span class="mono">{{ row.url }}</span>
+                <span v-if="row.done" class="capability-state" data-state="connected"
+                  :data-testid="'import-mcp-state-' + row.serverId">Connected</span>
+              </div>
+              <div class="hint">Part of capability <span class="mono">{{ row.capabilityId }}</span>.</div>
+              <div v-if="row.credentialConnected" class="hint"
+                :data-testid="'import-mcp-uses-credential-' + row.serverId">
+                Uses connected credential {{ row.credential }}<template v-if="row.last4"> (••••{{ row.last4 }})</template>.
+              </div>
+              <!-- D15: the SHARED panel with the §5.2 consent sentence (its
+                   bolded MUST line) and the fixed endpoint; the per-row Connect
+                   is the panel's confirm button. Connect is VERIFIED against the
+                   real server before the row reads Connected. -->
+              <CredentialConnectPanel
+                v-if="!row.done && !row.credentialConnected"
+                :ref="(el) => setMcpPanelRef(row.serverId, el)"
+                :declaration="row.decl"
+                :flavor="row.flavor"
+                :server="{ id: row.serverId, displayName: row.displayName, url: row.url }"
+                :provider-label="row.displayName"
+                fallback-title="Connect external server"
+                testid-prefix="import-mcp"
+                :testid-suffix="'-' + row.serverId"
+                :confirm-testid="'import-mcp-connect-' + row.serverId"
+                hide-cancel
+                :busy="importConnectBusy"
+                busy-label="Verifying…"
+                :error="row.error"
+                @confirm="(v) => connectOneImportMcp(row, v)"
+              />
+              <div v-if="row.credentialConnected" class="capability-row capability-import-actions">
+                <button class="rail-btn" type="button" :disabled="row.done || importConnectBusy"
+                  :data-testid="'import-mcp-connect-' + row.serverId" @click="connectOneImportMcp(row, { value: '', remember: true })">Connect</button>
+              </div>
             </div>
           </div>
           <div class="capability-row capability-import-actions">
@@ -173,9 +181,11 @@
           </div>
         </template>
         <template v-else>
-          <div class="capability-import-title">Package imported, but it could not be enabled</div>
-          <div class="hint"><span class="mono">{{ importCommit.id }}</span> is installed and disabled.</div>
-          <div class="hint storage-notice" data-testid="capability-import-enable-error">{{ importCommit.enableError }}</div>
+          <div class="capability-import-content">
+            <div id="capability-import-title" class="capability-import-title">Package imported, but it could not be enabled</div>
+            <div class="hint"><span class="mono">{{ importCommit.id }}</span> is installed and disabled.</div>
+            <div class="hint storage-notice" data-testid="capability-import-enable-error">{{ importCommit.enableError }}</div>
+          </div>
           <div class="capability-row capability-import-actions">
             <button class="rail-btn" type="button" data-testid="capability-import-cancel" @click="cancelCapabilityImport()">Close</button>
           </div>

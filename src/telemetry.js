@@ -14,7 +14,7 @@
 // ============================================================
 
 // Real UTF-8 byte length of a string (NOT String.length, which counts
-// UTF-16 code units — e.g. "你好" is 6 bytes, not 2).
+// UTF-16 code units — a two-character Han string typically occupies six bytes).
 export function utf8ByteLength(text) {
   return new TextEncoder().encode(String(text)).byteLength;
 }

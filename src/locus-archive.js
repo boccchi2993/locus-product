@@ -692,7 +692,7 @@ async function buildFilesList(files) {
   return list;
 }
 
-// Append `- <line>` at the end of the list under the "## 更改记录" or
+// Append `- <line>` at the end of the list under the legacy Chinese heading or
 // "## Changelog" heading; create the heading at the end when neither
 // exists. Everything else in the body is preserved byte-for-byte.
 export function appendChangelogEntry(body, line) {
@@ -703,7 +703,7 @@ export function appendChangelogEntry(body, line) {
   const lines = trailingNewline ? body.slice(0, -1).split('\n') : body.split('\n');
   const entry = '- ' + line;
   let heading = -1;
-  for (const target of ['## 更改记录', '## Changelog']) {
+  for (const target of ['## \u66f4\u6539\u8bb0\u5f55', '## Changelog']) {
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].trim() === target) {
         heading = i;
@@ -714,7 +714,7 @@ export function appendChangelogEntry(body, line) {
   }
   if (heading < 0) {
     if (lines.length && lines[lines.length - 1].trim() !== '') lines.push('');
-    lines.push('## 更改记录', entry);
+    lines.push('## Changelog', entry);
   } else {
     // Last list item directly under the heading (blank lines between
     // items and following sections are skipped over, not consumed).

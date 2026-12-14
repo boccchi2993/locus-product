@@ -2,7 +2,7 @@
 
 **Every browser tab is a zero-cost Agent sandbox.**
 
-[Live Reference Workbench](https://locus-browser-agent-runtime.pages.dev) · [中文文档 (README.zh-CN)](README.zh-CN.md) · [For AI Agents: Full Technical Brief & Reading Guide](docs/AGENT-READING-GUIDE.md) · [Documentation Home](docs/README.md) · [Apache-2.0](LICENSE)
+[Live Reference Workbench](https://locus-browser-agent-runtime.pages.dev) · [中文文档 (README.zh-CN)](README.zh-CN.md) · [For AI Agents: Full Technical Brief & Reading Guide](docs/AGENT-READING-GUIDE.md) · [Documentation Home](docs/README.md) · [Apache-2.0](LICENSE) · [Economics & Benchmarks](docs/ECONOMICS-AND-BENCHMARKS.md)
 
 Stop paying per-second cloud container bills for free and low-tier users—and stop limiting web AI assistants, companions, and game characters to plain-text chat bubbles.
 
@@ -14,7 +14,7 @@ Locus is a **zero-install, browser-native execution sandbox and agent harness** 
 
 ### 1. Offload cloud sandbox costs for free & low-ARPU users
 Cloud micro-VMs (Firecracker, Docker, managed sandboxes) make sense for high-ARPU coding agents, not for millions of free or low-tier web users running everyday file, table, chart, and text tasks. Locus pushes lightweight execution to the client browser:
-- **Zero-MB fast path**: Pure shell and VFS operations (`ls`, `cat`, `grep`, `sed`, writing HTML/SVG/Markdown artifacts) run immediately with **0 MB** downloaded.
+- **Shell/VFS without Pyodide downloads**: Pure shell and VFS operations (`ls`, `cat`, `grep`, `sed`, writing HTML/SVG/Markdown artifacts) require **0 MB of additional Pyodide bootstrap downloads**; application code and requested assets are separate.
 - **On-demand Python**: A SHA-256-verified Pyodide runtime (`pandas`, `numpy`, plus offline capability wheels like `python-docx`, `openpyxl`, `pypdf`) boots lazily only when Python is actually executed.
 - **Data stays local**: Uploaded files, mounted folders, and durable `/home/locus` state live in the browser profile (OPFS + IndexedDB), never on a remote execution server.
 
@@ -28,11 +28,11 @@ By embedding `locus-runtime` + `locus-harness` headlessly into your web app:
 | Dimension | Cloud Micro-VM Sandbox | Locus (Browser-Native Sandbox) |
 | :--- | :--- | :--- |
 | **Per-user compute cost** | Metered per second / per container | **$0** (runs in the user's browser tab) |
-| **Cold start** | Container boot + network round-trip | **Instant** for Shell/VFS (0 MB); lazy Pyodide on first Python call |
+| **Cold start** | Container boot + network round-trip | No additional Pyodide download for Shell/VFS; lazy Pyodide on first Python call |
 | **User setup** | None (server-hosted) | **Zero install** (works in standard desktop/mobile browsers) |
 | **Privacy / locality** | User files uploaded to remote container | **Local-first** (OPFS / File System Access API stay on-device) |
 | **Security boundary** | Remote VM isolation | **Explicit Model-vs-Host boundary** (no-network CSP Python worker, approval gates, host-held credentials) |
-| **Best fit** | Heavy Linux builds, native binaries, multi-GB workloads | **80% of everyday agent work**: docs, spreadsheets, charts, HTML/SVG/MIDI artifacts, structured web/MCP tasks |
+| **Best fit** | Heavy Linux builds, native binaries, multi-GB workloads | **Everyday light agent work**: docs, spreadsheets, charts, HTML/SVG/MIDI artifacts, structured web/MCP tasks |
 
 ---
 
@@ -56,11 +56,11 @@ Underneath it, Locus is split into **four independent repositories** so you can 
 - **Native SSE streaming & clean cancellation**: Incremental text, reasoning, and tool-call streaming across OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages, relayed without whole-body buffering through Cloudflare Pages Functions (`/proxy`).
 - **One-click official capability catalog**: Install deterministic `.locus` packages (`Word Documents`, `Excel Workbooks`, `PDF Tools`, `Charts`, `Capability Authoring`, `DeepSeek Web`) with SHA-256 verification and explicit human review before activation.
 - **Self-hosted capability authoring**: Install `capability-authoring` and ask Locus to design, test, and package a brand-new `.locus` capability directly inside the browser—then inspect and import it through the same explicit trust gate as any third-party package.
-- **Host-controlled tool budgets & error circuit breaker**: Tasks start with 128 business tool calls; models can request `+64` extensions through the host-owned `renew_tool_budget` tool only when recent calls are not all failing, while 20 consecutive tool failures trigger an automatic pause.
+- **Host-controlled tool budgets & error circuit breaker**: Tasks start with 128 business tool calls; models can request `+64` extensions through the host-owned `renew_tool_budget` tool only when recent calls are not all failing, while 20 consecutive business-tool failures trigger an automatic pause.
 - **Explicit permission & credential boundaries**:
   - **Single honest security boundary** (see [DECISIONS.md D1](docs/DECISIONS.md#d1)): Model-controlled inputs/code/outputs vs. Host code.
   - **No-network Python**: Untrusted Python executes inside a strict-CSP `srcdoc` worker (`connect-src 'none'`) verified by request-counter tests.
-  - **Host-held credentials**: API keys and MCP tokens never enter VFS, Pyodide memory, tool outputs, or conversation history; credential variables are substituted by the host only when target origin/prefix bindings match.
+  - **Host-held credentials**: The credential policy excludes API keys and MCP tokens from VFS, Pyodide memory, tool outputs, and conversation history; existing canary tests check covered model-visible sinks; credential variables are substituted by the host only when target origin/prefix bindings match.
   - **Standalone MCP packages**: External integrations (such as read-only GitHub MCP) ship as installable `.locus` packages rather than hardcoded product special cases.
 
 ---
@@ -76,38 +76,131 @@ Underneath it, Locus is split into **four independent repositories** so you can 
 
 ## Embed Headlessly in Your Own Web App
 
-If you only want the browser sandbox inside your own frontend (zero Vue, zero workbench chrome):
+Install the headless packages in your existing bundled frontend:
 
-```js
-import { createRuntime, createWorkspace, createMemoryWorkspace } from 'locus-runtime';
-import { OPFSWorkspace } from 'locus-runtime/workspace';
-import { PY_WORKER_SOURCE, GREP_WORKER_SOURCE } from 'locus-runtime/worker-assets';
-
-const runtime = await createRuntime({
-  workerAssets: {
-    pyWorkerSource: PY_WORKER_SOURCE,
-    grepWorkerSource: GREP_WORKER_SOURCE,
-  },
-});
-
-const session = runtime.createSession();
-const vfs = createWorkspace();
-
-// Mount durable OPFS per user/character or lightweight in-memory workspace
-const root = await navigator.storage.getDirectory();
-const deskDir = await root.getDirectoryHandle('agent-desk', { create: true });
-vfs.mount('/home/locus', new OPFSWorkspace(deskDir, { name: 'desk' }), 'read-write');
-vfs.mount('/mnt/download', createMemoryWorkspace({ name: 'artifacts' }), 'read-write');
-
-// Instant 0-MB shell execution (no Pyodide download required)
-const out = await session.execute({
-  kind: 'shell',
-  input: 'echo "# Keepsake Letter" > /mnt/download/letter.md && ls /mnt/download',
-  context: { filesystem: vfs },
-});
+```bash
+npm install locus-runtime @guanhua097/locus-harness
 ```
 
-Pair `locus-runtime` with `createAgentSession` and `createModelClient` from **[locus-harness](https://github.com/boccchi2993/locus-harness)** to wire your app's existing model proxy and stream structured agent events directly into your own UI.
+**Release status:** these are the approved npm names. Public-registry installation has not yet been verified for this documentation revision; run this command after both releases are available. For prerelease evaluation, use the release owner's candidate tarballs. The repository remains named `locus-harness`; its npm package/import is `@guanhua097/locus-harness`.
+
+Save the module below as `headless.js` and import it from your frontend entry. Its asynchronous `main()` entry supports an `es2020` build target without top-level await. Serve over HTTPS or localhost in a browser with OPFS. Your same-origin `POST /api/chat` must accept OpenAI Chat Completions JSON (including `messages`, `tools`, `model`, and `stream`) and return compatible JSON or unbuffered SSE. The host backend authenticates the user, validates the model alias and tool schema, and attaches its provider key. An endpoint with another wire format needs an explicit request/response adapter. `/api/chat` is a host endpoint, not a route supplied by these packages.
+
+```js
+import { createRuntime, createWorkspace } from 'locus-runtime';
+import { OPFSWorkspace } from 'locus-runtime/workspace';
+import { PY_WORKER_SOURCE, GREP_WORKER_SOURCE } from 'locus-runtime/worker-assets';
+import { createModelClient, createAgentSession } from '@guanhua097/locus-harness';
+
+// Run in a bundled browser module on HTTPS or localhost, with OPFS support.
+// The host backend owns provider credentials; none are supplied to this module.
+export async function runHeadless(userText, { onEvent = console.log,
+  onDelta = console.log, signal } = {}) {
+  const root = await navigator.storage.getDirectory();
+  // Use a host-selected directory per user/character; never use model input here.
+  const desk = await root.getDirectoryHandle('locus-headless-demo', { create: true });
+  const vfs = createWorkspace();
+  vfs.mount('/home/locus', new OPFSWorkspace(desk, { name: 'desk' }), 'read-write');
+  // fork() freezes mount routing for this task; provider writes remain durable.
+  const filesystem = vfs.fork();
+  const outputPath = '/home/locus/note-' + crypto.randomUUID() + '.md';
+  const runtime = await createRuntime({ workerAssets: {
+    pyWorkerSource: PY_WORKER_SOURCE,
+    grepWorkerSource: GREP_WORKER_SOURCE,
+  } });
+  const execution = runtime.createSession();
+  const unsubscribe = execution.onStatus((status) => onEvent({
+    type: 'runtime_status', ...status,
+  }));
+  const client = createModelClient({
+    config: {
+      dialect: 'openai',
+      apiBase: 'https://host-model.invalid/v1', // Routing identity only.
+      model: 'host-default', // Your backend maps/validates this model alias.
+    },
+    // Ignore the adapter URL and headers: send only the serialized model body.
+    transport: async (_url, init) => fetch('/api/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
+      body: init.body,
+      signal: init.signal,
+    }),
+    relayEligible: () => false,
+  });
+  const definitions = [{
+    name: 'bash', description: 'Run a bounded shell command in the local workspace.',
+    inputSchema: {
+      type: 'object', properties: { input: { type: 'string' } },
+      required: ['input'], additionalProperties: false,
+    },
+  }, {
+    name: 'cloud_bash', description: 'Remote execution is not configured.',
+    inputSchema: {
+      type: 'object', properties: { input: { type: 'string' } },
+      required: ['input'], additionalProperties: false,
+    },
+  }];
+  let reason;
+  const agent = createAgentSession({
+    modelClient: (body, opts) => client.call({ ...body, model: client.config.model }, {
+      ...opts, onDelta, // Forward text/reasoning/tool-call SSE deltas to the host.
+    }),
+    toolPort: {
+      definitions: () => definitions,
+      async execute({ name, input, context }) {
+        const command = typeof input === 'string' ? input : input?.input;
+        if (name !== 'bash' || typeof command !== 'string') {
+          return { success: false, output: 'Tool unavailable or invalid input.' };
+        }
+        const result = await execution.execute({
+          kind: 'shell', input: command,
+          context: { ...context, cwd: '/home/locus' },
+        });
+        return { ...result, success: result.ok, backend: 'browser' };
+      },
+    },
+    descriptionPort: { describeCommands: () => execution.describeCommands() },
+    environmentNotes: () => 'Durable files: /home/locus. Remote execution unavailable.',
+    emit(event) {
+      if (event.type === 'task_end') reason = event.reason;
+      onEvent(event); // Includes tool_call, tool_result, assistant_text, task_end.
+    },
+  });
+  const throwIfAborted = () => {
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
+  };
+  const cancel = () => agent.cancel();
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    throwIfAborted();
+    const outputExists = await filesystem.exists(outputPath);
+    throwIfAborted(); // No await between this check and starting the task.
+    if (outputExists) throw new Error('Output path already exists');
+    await agent.run(userText + '\nRequired output file: ' + outputPath, { workspace: filesystem });
+    if (reason !== 'completed') throw new Error('Agent ended: ' + reason);
+    if (!(await filesystem.exists(outputPath))) throw new Error('Missing task output: ' + outputPath);
+    return { path: outputPath, text: await filesystem.read(outputPath) };
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    unsubscribe();
+    runtime.dispose('headless example finished');
+  }
+}
+
+// Return only this task's file. Render note.text as textContent in your UI.
+async function main() {
+  const note = await runHeadless(
+    'Use bash to write exactly Hello Locus to the required output file, then confirm.',
+    { onEvent: (event) => console.log('agent', event),
+      onDelta: (event) => console.log('model', event) },
+  );
+  console.log('Saved note:', note);
+}
+main().catch(console.error);
+```
+
+This is a single-task, text-file example: it allocates a unique `note-<UUID>.md` path for each task in a dedicated OPFS directory, requires that file to exist after completion, and returns `{ path, text }`. Conversation history stays in memory. Use host-selected per-user directories and your own persistence ports for longer-lived sessions. `onDelta` receives model SSE events; `onEvent` receives agent lifecycle and tool events. Pass an `AbortSignal` to cancel; completed filesystem writes remain. Shell/VFS work starts without downloading Pyodide; Python is lazy and requires the worker CSP and bootstrap assets described in the [Runtime README](https://github.com/boccchi2993/locus-runtime#deployment-notes-csp-assets).
 
 ---
 

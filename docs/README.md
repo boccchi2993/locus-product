@@ -2,6 +2,8 @@
 
 [Back to README](../README.md) · [中文 README](../README.zh-CN.md) · [For AI Agents: Reading Guide](AGENT-READING-GUIDE.md)
 
+The linked economics evidence uses “0 MB” only for avoided additional Pyodide downloads; dated latency observations and existing defensive checks retain their recorded scope.
+
 This directory holds the living normative documentation for Locus alongside the code. **Executable code and tests on `main`, together with [`DECISIONS.md`](DECISIONS.md), are the source of truth.**
 
 Historical repository-split records (`M0`–`M4`), phase handoffs, and point-in-time audits live in [`docs/archive/`](archive/README.md) so the top level stays focused on current behavior.
@@ -55,6 +57,7 @@ Historical repository-split records (`M0`–`M4`), phase handoffs, and point-in-
 
 | Document | Purpose |
 | :--- | :--- |
+| **[ECONOMICS-AND-BENCHMARKS.md](ECONOMICS-AND-BENCHMARKS.md)** ([中文版](ECONOMICS-AND-BENCHMARKS.zh-CN.md)) | Verified cloud tariffs, reproducible unit economics, primary literature, and scoped Locus benchmark/security evidence |
 | [TESTING.md](TESTING.md) | Adversarial testing philosophy, unit suites, and headless Chrome browser gates |
 | [LIVE-ACCEPTANCE-2026-12.md](LIVE-ACCEPTANCE-2026-12.md) | December 2026 live model, streaming, catalog, and self-hosting acceptance record |
 | **[archive/README.md](archive/README.md)** | Archived M0–M4 repository split records, old handoffs, previews, and point-in-time audits |

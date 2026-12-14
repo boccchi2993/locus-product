@@ -323,7 +323,7 @@ export function createCapabilityPackages({ persistence, manager, now, credential
   // The changelog line a user-accepted mismatch appends (§4). Shared by
   // commit and acceptMismatch so both produce the same wording.
   function mismatchChangelogLine(mismatched) {
-    return clock().slice(0, 10) + '：导入时内容与元文件不一致，用户确认接受：' + mismatched.join('、');
+    return clock().slice(0, 10) + ': The user accepted discrepancies in these files during import: ' + mismatched.join(', ');
   }
 
   // ---------- commit (§4.3): the user confirmed ----------
@@ -555,8 +555,8 @@ export function createCapabilityPackages({ persistence, manager, now, credential
     }
 
     if (a.mismatched.length) {
-      // Reported, queued for 继续/本次跳过 — NEVER registered. The
-      // record keeps the old digest/manifest so 继续 can repin them.
+      // Reported, queued for Continue or Skip for now — NEVER registered. The
+      // record keeps the old digest/manifest so Continue can repin them.
       mismatchPending.add(record.id);
       return {
         status: 'mismatch',
@@ -586,7 +586,7 @@ export function createCapabilityPackages({ persistence, manager, now, credential
   }
 
   // ---------- accept a booted mismatch (§4.6) ----------
-  // The user clicked 继续: repin to the ACTUAL bytes, append the
+  // The user clicked Continue: repin to the ACTUAL bytes, append the
   // changelog line, replace the stored archive, register, save with
   // verification 'ok', delete the old bytes, re-enable if it was enabled.
   async function acceptMismatch(id) {

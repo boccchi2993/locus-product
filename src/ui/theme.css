@@ -321,7 +321,7 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
 /* File cards (sandbox: links, task output row) — deliberately unlike a
    text link: a boxed chip with the file icon, name, size and the
    Download/Import actions. Missing paths degrade to the grey,
-   non-clickable 文件不存在 line. */
+   non-clickable File not found line. */
 .file-card {
   display: flex; align-items: center; gap: 8px;
   max-width: 100%; margin: 6px 0; padding: 7px 10px;
@@ -345,7 +345,7 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
   overflow-wrap: anywhere; user-select: none; cursor: default;
 }
 
-/* 本次生成的文件: the row of task-produced files under the last
+/* Files created in this task: the row of task-produced files under the last
    assistant message of a finished task. */
 .task-files {
   margin-top: 10px; padding-top: 8px;
@@ -688,7 +688,8 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
 }
 .capability-import-overlay .capability-import-dialog {
   margin-top: 0; width: 100%; max-width: 520px;
-  max-height: calc(100vh - 32px); overflow-y: auto;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
 }
 
 /* ============ right context rail ============ */
@@ -972,6 +973,11 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
   .nav-toggle { display: inline-flex; }
 
   .main-header { padding: 8px 12px 6px; }
+  .rail-toggle { justify-content: center; align-items: center; flex: 0 0 44px; height: 44px; }
+  .empty-state { min-height: 0; padding: 16px; }
+  .starter-grid { grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
+  .starter-card { padding: 10px 12px; }
+  .empty-inner .composer-wrap { margin-top: 14px; }
   .timeline-scroll { padding: 4px 12px 16px; }
   .composer-dock { padding: 6px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
 
@@ -996,6 +1002,29 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
   .plus-cap-settings { min-height: 44px; }
   .artifact-download { min-height: 44px; }
   .attach-x { padding: 11px 8px; margin: -8px -6px -8px 0; font-size: 15px; }
+
+  .approval-btn { min-height: 44px; height: auto; padding-block: 8px; }
+  .result-meta { flex-wrap: wrap; }
+  .result-output { white-space: pre; }
+  .item-warning, .item-error { overflow-wrap: anywhere; }
+  .settings-panel .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-weight: 650; padding: 8px 16px;
+  }
+  .settings-body { padding-inline: 16px; }
+  .settings-panel .field input:not([type="checkbox"]), .settings-panel .field select { min-height: 40px; }
+  .settings-panel .check-row { min-height: 40px; align-items: center; }
+  .settings-panel .check-row input { width: auto; flex: 0 0 auto; margin-top: 0; }
+  .settings-advanced > summary, .official-catalog > summary {
+    min-height: 40px; line-height: 1.35; padding-block: 10px;
+  }
+  .official-catalog .capability-head {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .official-catalog .capability-name, .official-catalog .hint { overflow-wrap: anywhere; }
+  .official-catalog .capability-head > .rail-btn, .official-catalog .capability-head > .hint {
+    grid-column: 1 / -1; justify-self: start;
+  }
 
   .user-bubble { max-width: 92%; }
   .modal-backdrop { padding: 12px; }
@@ -1062,6 +1091,12 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
   background: var(--surface);
   display: flex; flex-direction: column; gap: 8px;
 }
+.capability-import-content {
+  display: flex; flex-direction: column; gap: 8px;
+  min-width: 0; min-height: 0; overflow-y: auto;
+  overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.capability-import-dialog > .capability-import-actions { flex: 0 0 auto; flex-wrap: wrap; }
 .capability-import-title { font-weight: 600; font-size: 13px; }
 /* Owner UI review 2026-10-29 (item 3): the import entry is two lines —
    a full-width path input with the button beside it, then the file
@@ -1077,7 +1112,7 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
   margin: 6px 0 0; padding: 8px;
   max-height: 180px; overflow: auto;
   font-family: var(--mono); font-size: 11px; line-height: 1.5;
-  white-space: pre-wrap; word-break: break-word;
+  white-space: pre-wrap; overflow-wrap: anywhere;
   background: var(--surface-soft); border: 1px solid var(--border-soft); border-radius: 6px;
 }
 

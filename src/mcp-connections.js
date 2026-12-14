@@ -13,7 +13,7 @@
 //  credential service (src/credentials.js).
 //
 //  A connection record is the user's decision "this server, exactly as
-//  declared at confirmation time" (§5.1 — 以确认时为准). It carries NO
+//  declared at confirmation time" (§5.1). It carries NO
 //  secret: the token stays in the credential service (D3/D12), the
 //  session id lives only in the future per-task MCP port's memory.
 //  After any field of the declaration (url / auth / credential) changes,
@@ -99,7 +99,7 @@ export function createMcpConnectionService({ persistence, manager, credentials, 
     return !!s && s.hasValue === true;
   }
 
-  // "以确认时为准": the record matches when every declared endpoint
+  // The record matches when every declared endpoint
   // field is string-equal to the current declaration.
   function recordMatches(record, mcp) {
     return !!record && !!mcp && mcp.url !== undefined

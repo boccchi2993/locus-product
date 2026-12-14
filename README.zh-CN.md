@@ -2,7 +2,7 @@
 
 **每个浏览器标签页，都是一个零成本的 Agent 沙箱。**
 
-[在线体验参考工作台](https://locus-browser-agent-runtime.pages.dev) · [English README](README.md) · [给 AI Agent：完整技术简报与阅读指南](docs/AGENT-READING-GUIDE.zh-CN.md) · [文档总览](docs/README.md) · [Apache-2.0](LICENSE)
+[在线体验参考工作台](https://locus-browser-agent-runtime.pages.dev) · [English README](README.md) · [给 AI Agent：完整技术简报与阅读指南](docs/AGENT-READING-GUIDE.zh-CN.md) · [文档总览](docs/README.md) · [Apache-2.0](LICENSE) · [成本与实测证据](docs/ECONOMICS-AND-BENCHMARKS.zh-CN.md)
 
 别再为海量免费和低客单价用户烧云端容器账单了——也别让你的网页 AI 助手、虚拟伴侣和游戏角色只能干巴巴地吐文字气泡。
 
@@ -13,8 +13,8 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行沙箱与编排核�
 ## 为什么做 Locus？它解决的两个核心问题
 
 ### 1. 为大厂及平台的海量免费 / 低费用户卸载云端沙箱成本
-云端微虚拟机（Firecracker、Docker、托管沙箱）按秒计费，适合高客单价编程 Agent，但在海量免费或低付费 C 端用户面前单位经济模型完全算不过来。Locus 把占日常需求 80% 的轻量执行卸载到用户浏览器：
-- **0 MB 极速路径**：纯 Shell 与 VFS 操作（`ls`、`cat`、`grep`、`sed`，以及直接写入 HTML/SVG/Markdown 作品）**零下载、毫秒级响应**。
+云端微虚拟机（Firecracker、Docker、托管沙箱）按秒计费，适合高客单价编程 Agent，但在海量免费或低付费 C 端用户面前单位经济模型完全算不过来。Locus 把轻量执行卸载到用户浏览器：
+- **Shell/VFS 无需额外下载 Pyodide**：纯 Shell 与 VFS 操作（`ls`、`cat`、`grep`、`sed`，以及直接写入 HTML/SVG/Markdown 作品）**不额外下载 Pyodide 启动资源**；应用代码与用户请求的资源另计。
 - **按需懒加载 Python**：经过严格 SHA-256 校验的 Pyodide 运行时（内置 `pandas`/`numpy`，并支持离线加载 `python-docx`、`openpyxl`、`pypdf` 等能力包 wheel）仅在真正执行 Python 时才启动。
 - **数据不出本机**：用户上传的文件、挂载的本地目录以及持久化的 `/home/locus` 全部留在本地浏览器配置目录（OPFS + IndexedDB），不经过任何远程执行容器。
 
@@ -28,11 +28,11 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行沙箱与编排核�
 | 维度 | 云端微虚拟机沙箱 | Locus（浏览器原生沙箱） |
 | :--- | :--- | :--- |
 | **单用户算力成本** | 按容器/按秒持续计费 | **$0**（直接运行在用户浏览器标签页） |
-| **冷启动速度** | 拉起容器 + 网络往返 | Shell/VFS **0 MB 瞬时启动**；Python 按需懒加载 |
+| **冷启动速度** | 拉起容器 + 网络往返 | Shell/VFS **不额外下载 Pyodide**；Python 按需懒加载 |
 | **用户安装门槛** | 无需安装（服务端托管） | **零安装**（主流桌面/移动浏览器打开即用） |
 | **隐私与数据归属** | 文件必须上传至云端容器 | **本地优先**（OPFS / File System Access API 留在设备本地） |
 | **安全边界** | 远程容器隔离 | **显式“模型 vs 宿主”单一边界**（无网络 CSP Python Worker、写操作审批、凭据不进沙箱） |
-| **最佳适用场景** | 重型 Linux 编译、原生二进制、数 GB 任务 | **80% 日常轻执行**：文档/表格/图表、HTML/SVG/MIDI 留物、受控 HTTP/MCP 任务 |
+| **最佳适用场景** | 重型 Linux 编译、原生二进制、数 GB 任务 | **日常轻执行**：文档/表格/图表、HTML/SVG/MIDI 留物、受控 HTTP/MCP 任务 |
 
 ---
 
@@ -45,7 +45,7 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行沙箱与编排核�
 | 仓库 | 职责 | 框架/UI 依赖 |
 | :--- | :--- | :--- |
 | **[locus-runtime](https://github.com/boccchi2993/locus-runtime)** | 浏览器执行底座：类 Linux VFS、OPFS/本地目录适配器、受限 Shell、严格 CSP Pyodide Python Worker、正则 Grep Worker、有界 HTTP 与 MCP 客户端 | **无**（纯 ESM + 字符串形式 Worker 资产） |
-| **[locus-harness](https://github.com/boccchi2993/locus-harness)** | Agent 编排引擎：`AgentSession`、原生 SSE 流式（OpenAI Chat / OpenAI Responses / Anthropic Messages）、协议原生回放、审批控制器、能力组合、宿主托管续期与连续 20 轮报错熔断 | **无**（纯 ESM，工具与存储全部依赖注入） |
+| **[locus-harness](https://github.com/boccchi2993/locus-harness)** | Agent 编排引擎：`AgentSession`、原生 SSE 流式（OpenAI Chat / OpenAI Responses / Anthropic Messages）、协议原生回放、审批控制器、能力组合、宿主托管续期与连续 20 次业务工具失败熔断 | **无**（纯 ESM，工具与存储全部依赖注入） |
 | **[locus-product](https://github.com/boccchi2993/locus-product)** *（本仓库）* | 参考工作台：Vue 3 界面、IndexedDB/OPFS 持久化、`.locus` 导入审核弹窗、官方能力目录、Cloudflare Pages `/proxy` 与 `/fetch` 边缘中继 | Vue 3 + Vite + Cloudflare Pages |
 | **[locus-example-capabilities](https://github.com/boccchi2993/locus-example-capabilities)** | 官方示例 `.locus` 能力包（`word-docx`、`excel-openpyxl`、`pdf-tools`、`charts`、`deepseek-web`、`capability-authoring`）+ 纯 Python `locus_capability_sdk` + 公开 `catalog.json` | 纯 Python / `.locus` ZIP 包 |
 
@@ -56,11 +56,11 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行沙箱与编排核�
 - **全链路原生 SSE 流式输出与即时中止**：支持 OpenAI Chat Completions、OpenAI Responses 与 Anthropic Messages 的正文、推理与工具调用增量流式渲染，经 Cloudflare Pages Functions（`/proxy`）无缓冲透传，支持随时 Stop 保留已生成内容。
 - **一键官方能力目录**：内置官方 Release 目录，支持 SHA-256 校验与显式人工确认导入，开箱即可安装 Word 文档、Excel 表格、PDF 提取、SVG 图表、DeepSeek 网页检索与能力自构建工具。
 - **浏览器内自构建能力（Self-Hosting）**：安装 `capability-authoring` 后，直接用自然语言让 Locus 在浏览器里设计、测试并打包全新的 `.locus` 能力包，再经由同一套显式人工导入确认关口启用。
-- **宿主可控的工具轮次续期与熔断**：任务默认提供 128 轮业务工具调用；只要过去 10 轮没有全部报错，模型可通过宿主侧内置工具 `renew_tool_budget` 申请 `+64` 轮续期（支持在设置中开启次数封顶）；若连续 20 轮全部报错，Harness 自动强制暂停交还用户。
+- **宿主可控的工具轮次续期与熔断**：任务默认提供 128 次业务工具调用；只要最近 10 次业务工具调用没有全部失败，模型可通过宿主侧内置工具 `renew_tool_budget` 申请 `+64` 次业务工具调用续期（支持在设置中开启次数封顶）；若连续 20 次业务工具失败，Harness 自动强制暂停交还用户。
 - **克制、可验证的安全与权限边界**：
   - **单一诚实安全边界**（见 [DECISIONS.md D1](docs/DECISIONS.md#d1)）：只守住“模型可控内容 vs 宿主代码”一条边界，不靠概念幻觉虚构层间隔离。
-  - **无网络 Python 沙箱**：不可信 Python 代码运行在严格 CSP `srcdoc` Worker（`connect-src 'none'`）中，以请求计数器做对抗证明。
-  - **凭据永不进沙箱**：API Key 与 MCP Token 留在宿主侧，永远不进入 VFS、Pyodide 内存、工具输出与对话历史；仅在请求匹配绑定域名前缀时由宿主在出站瞬间注入。
+  - **无网络 Python 沙箱**：不可信 Python 代码运行在严格 CSP `srcdoc` Worker（`connect-src 'none'`）中，既有请求计数器用例记录未授权请求为零。
+  - **凭据永不进沙箱**：D2 要求 API Key 与 MCP Token 留在宿主侧，不进入 VFS、Pyodide 内存、工具输出与对话历史；既有 canary 测试检查所覆盖的模型可见出口；仅在请求匹配绑定域名前缀时由宿主在出站瞬间注入。
   - **外部服务即独立能力包**：如只读 GitHub MCP 等外部连接完全作为可独立装卸的 `.locus` 能力包交付，产品核心不写任何特例代码。
 
 ---
@@ -76,38 +76,131 @@ Locus 是一套**免安装、浏览器原生的 Agent 执行沙箱与编排核�
 
 ## 无头嵌入你自己的 Web 应用
 
-如果你只需要在自己的前端产品里挂载浏览器沙箱（不引入 Vue，也不带参考工作台界面）：
+在现有的前端打包项目中安装无头核心：
 
-```js
-import { createRuntime, createWorkspace, createMemoryWorkspace } from 'locus-runtime';
-import { OPFSWorkspace } from 'locus-runtime/workspace';
-import { PY_WORKER_SOURCE, GREP_WORKER_SOURCE } from 'locus-runtime/worker-assets';
-
-const runtime = await createRuntime({
-  workerAssets: {
-    pyWorkerSource: PY_WORKER_SOURCE,
-    grepWorkerSource: GREP_WORKER_SOURCE,
-  },
-});
-
-const session = runtime.createSession();
-const vfs = createWorkspace();
-
-// 为每个用户或角色挂载持久化 OPFS 书桌，外加内存产物区
-const root = await navigator.storage.getDirectory();
-const deskDir = await root.getDirectoryHandle('agent-desk', { create: true });
-vfs.mount('/home/locus', new OPFSWorkspace(deskDir, { name: 'desk' }), 'read-write');
-vfs.mount('/mnt/download', createMemoryWorkspace({ name: 'artifacts' }), 'read-write');
-
-// 0 MB 瞬时执行 Shell（完全不触发 Pyodide 下载）
-const out = await session.execute({
-  kind: 'shell',
-  input: 'echo "# 留给你的信" > /mnt/download/letter.md && ls /mnt/download',
-  context: { filesystem: vfs },
-});
+```bash
+npm install locus-runtime @guanhua097/locus-harness
 ```
 
-再按需接入 **[locus-harness](https://github.com/boccchi2993/locus-harness)** 的 `createAgentSession` 与 `createModelClient`，即可直接复用你应用原有的模型代理，把结构化事件流转译为你自己的产品交互。
+**发布状态：**以上是已确认的 npm 包名。本次文档修订尚未验证公网 registry 安装；请在两个包发布后执行。发布前可使用发包负责人提供的候选 tarball。仓库仍名为 `locus-harness`，npm 包名与导入路径为 `@guanhua097/locus-harness`。
+
+将下面的模块保存为 `headless.js`，由前端入口导入；异步 `main()` 入口不使用顶层 await，可用于 `es2020` 构建目标；使用 HTTPS 或 localhost，并选用支持 OPFS 的浏览器。宿主同源 `POST /api/chat` 需接收 OpenAI Chat Completions JSON（含 `messages`、`tools`、`model`、`stream`），返回兼容 JSON 或不缓冲的 SSE。宿主后端负责用户认证、模型别名与工具 schema 校验，并附加服务商密钥。其他接口格式需显式适配请求和响应。`/api/chat` 是宿主接口，并非这些包提供的路由。
+
+```js
+import { createRuntime, createWorkspace } from 'locus-runtime';
+import { OPFSWorkspace } from 'locus-runtime/workspace';
+import { PY_WORKER_SOURCE, GREP_WORKER_SOURCE } from 'locus-runtime/worker-assets';
+import { createModelClient, createAgentSession } from '@guanhua097/locus-harness';
+
+// Run in a bundled browser module on HTTPS or localhost, with OPFS support.
+// The host backend owns provider credentials; none are supplied to this module.
+export async function runHeadless(userText, { onEvent = console.log,
+  onDelta = console.log, signal } = {}) {
+  const root = await navigator.storage.getDirectory();
+  // Use a host-selected directory per user/character; never use model input here.
+  const desk = await root.getDirectoryHandle('locus-headless-demo', { create: true });
+  const vfs = createWorkspace();
+  vfs.mount('/home/locus', new OPFSWorkspace(desk, { name: 'desk' }), 'read-write');
+  // fork() freezes mount routing for this task; provider writes remain durable.
+  const filesystem = vfs.fork();
+  const outputPath = '/home/locus/note-' + crypto.randomUUID() + '.md';
+  const runtime = await createRuntime({ workerAssets: {
+    pyWorkerSource: PY_WORKER_SOURCE,
+    grepWorkerSource: GREP_WORKER_SOURCE,
+  } });
+  const execution = runtime.createSession();
+  const unsubscribe = execution.onStatus((status) => onEvent({
+    type: 'runtime_status', ...status,
+  }));
+  const client = createModelClient({
+    config: {
+      dialect: 'openai',
+      apiBase: 'https://host-model.invalid/v1', // Routing identity only.
+      model: 'host-default', // Your backend maps/validates this model alias.
+    },
+    // Ignore the adapter URL and headers: send only the serialized model body.
+    transport: async (_url, init) => fetch('/api/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
+      body: init.body,
+      signal: init.signal,
+    }),
+    relayEligible: () => false,
+  });
+  const definitions = [{
+    name: 'bash', description: 'Run a bounded shell command in the local workspace.',
+    inputSchema: {
+      type: 'object', properties: { input: { type: 'string' } },
+      required: ['input'], additionalProperties: false,
+    },
+  }, {
+    name: 'cloud_bash', description: 'Remote execution is not configured.',
+    inputSchema: {
+      type: 'object', properties: { input: { type: 'string' } },
+      required: ['input'], additionalProperties: false,
+    },
+  }];
+  let reason;
+  const agent = createAgentSession({
+    modelClient: (body, opts) => client.call({ ...body, model: client.config.model }, {
+      ...opts, onDelta, // Forward text/reasoning/tool-call SSE deltas to the host.
+    }),
+    toolPort: {
+      definitions: () => definitions,
+      async execute({ name, input, context }) {
+        const command = typeof input === 'string' ? input : input?.input;
+        if (name !== 'bash' || typeof command !== 'string') {
+          return { success: false, output: 'Tool unavailable or invalid input.' };
+        }
+        const result = await execution.execute({
+          kind: 'shell', input: command,
+          context: { ...context, cwd: '/home/locus' },
+        });
+        return { ...result, success: result.ok, backend: 'browser' };
+      },
+    },
+    descriptionPort: { describeCommands: () => execution.describeCommands() },
+    environmentNotes: () => 'Durable files: /home/locus. Remote execution unavailable.',
+    emit(event) {
+      if (event.type === 'task_end') reason = event.reason;
+      onEvent(event); // Includes tool_call, tool_result, assistant_text, task_end.
+    },
+  });
+  const throwIfAborted = () => {
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
+  };
+  const cancel = () => agent.cancel();
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    throwIfAborted();
+    const outputExists = await filesystem.exists(outputPath);
+    throwIfAborted(); // No await between this check and starting the task.
+    if (outputExists) throw new Error('Output path already exists');
+    await agent.run(userText + '\nRequired output file: ' + outputPath, { workspace: filesystem });
+    if (reason !== 'completed') throw new Error('Agent ended: ' + reason);
+    if (!(await filesystem.exists(outputPath))) throw new Error('Missing task output: ' + outputPath);
+    return { path: outputPath, text: await filesystem.read(outputPath) };
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    unsubscribe();
+    runtime.dispose('headless example finished');
+  }
+}
+
+// Return only this task's file. Render note.text as textContent in your UI.
+async function main() {
+  const note = await runHeadless(
+    'Use bash to write exactly Hello Locus to the required output file, then confirm.',
+    { onEvent: (event) => console.log('agent', event),
+      onDelta: (event) => console.log('model', event) },
+  );
+  console.log('Saved note:', note);
+}
+main().catch(console.error);
+```
+
+这是单任务文本文件示例：每次任务在专用 OPFS 目录中分配独立的 `note-<UUID>.md` 路径，结束后必须确认本次文件实际存在，并返回 `{ path, text }`，对话历史保留在内存。长期会话请使用宿主选择的逐用户目录与持久化端口。`onDelta` 接收模型 SSE 事件，`onEvent` 接收 Agent 生命周期和工具事件。传入 `AbortSignal` 可取消任务；已经完成的文件写入会保留。Shell/VFS 执行无需下载 Pyodide；Python 按需启动，其 Worker CSP 与启动资源要求见 [Runtime README](https://github.com/boccchi2993/locus-runtime#deployment-notes-csp-assets)。
 
 ---
 

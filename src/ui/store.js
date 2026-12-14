@@ -33,6 +33,7 @@
 // ============================================================
 
 import { reactive, computed } from 'vue';
+import { modelErrorMessage } from './timeline-presentation.js';
 import { loadOfficialCapabilityCatalog, downloadOfficialCapability } from '../official-capabilities.js';
 import { CONTINUE_PAUSED_TASK, TOOL_RENEWAL_DEFAULTS, toolRenewalSettings } from './task-budget.js';
 // M3c: the RUNTIME core — only through the public transfer layer (A).
@@ -410,7 +411,7 @@ export async function acceptCapabilityPackageMismatch(id) {
   });
 }
 
-// “本次跳过”: drop the queued notice WITHOUT touching storage — the
+// “Skip for now”: drop the queued notice WITHOUT touching storage — the
 // package stays installed, unloaded, and the notice re-appears on the
 // next boot while the bytes still mismatch.
 export async function dismissCapabilityPackageNotice(id) {
@@ -1591,7 +1592,7 @@ export const store = reactive({
   capabilities: [],
   // Capability packages (D10): queued non-loaded notices from the
   // boot-time verification — { id, version, status, mismatched, message }.
-  // 'mismatch' notices offer 继续/本次跳过; dismissed ones are dropped
+  // 'mismatch' notices offer Continue or Skip for now; dismissed ones are dropped
   // without touching storage.
   capabilityPackageNotices: [],
   officialCapabilityImportId: null,
@@ -1695,6 +1696,9 @@ function productModelTransportOpts() {
 }
 
 const streamController = createStreamController({ onChange: (state) => { store.stream = state; } });
+// The Harness emits model_call_failed with text only. Bind the original
+// error metadata to the task signal while the typed error is available.
+const modelFailures = new WeakMap();
 
 function productModelClient(body, opts) {
   return createModelClient({ config: productModelConfig(), ...productModelTransportOpts() })
@@ -1722,6 +1726,12 @@ function wiredModelClient(body, opts) {
         if (identity && s) await s.registry.recordProviderRejection(identity, e && e.message);
       }
     } catch (ignored) { /* registry best-effort on the error path */ }
+    if (opts?.signal && e instanceof Error) {
+      modelFailures.set(opts.signal, {
+        name: e.name,
+        ...(Number.isInteger(e.status) && { status: e.status }),
+      });
+    }
     throw e;
   });
 }
@@ -1902,7 +1912,7 @@ function providerSessionsAdapter() {
 // providerSessions.restoreInto(session, conv) and
 // providerSessions.makeContext(conv, providerSession).
 
-// ---------- task output files (the 本次生成的文件 row) ----------
+// ---------- task output files (the Files created in this task row) ----------
 // Basis (owner task 2026-10-31): the download provider write journal
 // (journalDownloadProvider, below) records EVERY write to the LIVE
 // /mnt/download provider with a timestamp — in-task agent writes route
@@ -1958,7 +1968,11 @@ function handleRuntimeEvent(event) {
   }
   const conv = store.conversations.find((c) => c.id === targetId);
   if (conv) {
-    streamController.project(conv, event, (entry) => {
+    const task = event.code === 'model_call_failed' ? taskRunner.activeTask() : null;
+    const modelFailure = task && task.id === event.taskId ? modelFailures.get(task.signal) : null;
+    if (modelFailure) modelFailures.delete(task.signal);
+    const presentationEvent = modelFailure ? { ...event, modelFailure } : event;
+    streamController.project(conv, presentationEvent, (entry) => {
       LocusProjector.projectEvent(conv, entry);
       conv.presentationSequence = (conv.presentationSequence || 0) + 1;
       PersistenceServiceInstance?.appendPresentationEvent(conv.id, conv.presentationSequence, entry)
@@ -2406,7 +2420,7 @@ export async function testConnection() {
     await persistSettingsIfNeeded();
     store.settingsResult = { ok: true, message: 'Connected — ' + productModel.model + ' via ' + productModel.dialect + ' dialect.' };
   } catch (e) {
-    store.settingsResult = { ok: false, message: 'Connection failed: ' + (e && e.message ? e.message : String(e)) };
+    store.settingsResult = { ok: false, message: 'Connection failed: ' + modelErrorMessage({ name: e?.name, status: e?.status, message: e?.message || String(e) }) };
   } finally {
     store.settingsTesting = false;
   }

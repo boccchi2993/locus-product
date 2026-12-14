@@ -1,0 +1,640 @@
+[
+  {
+    "id": "firecracker",
+    "title": "Firecracker: Lightweight Virtualization for Serverless Applications",
+    "authors": [
+      "Alexandru Agache",
+      "Marc Brooker",
+      "Andreea Florescu",
+      "Alexandra Iordache",
+      "Anthony Liguori",
+      "Rolf Neugebauer",
+      "Phil Piwonka",
+      "Diana-Maria Popa"
+    ],
+    "venue": "17th USENIX Symposium on Networked Systems Design and Implementation (NSDI 20)",
+    "year": 2020,
+    "literal_excerpts": [],
+    "checks": [
+      "Title, all eight authors, NSDI20 and 2020 are present in the landing-page BibTeX.",
+      "PDF was separately downloaded; its cover and body confirm the same title and authors."
+    ],
+    "http_get": {
+      "id": "firecracker",
+      "url": "https://www.usenix.org/conference/nsdi20/presentation/agache",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:43:08.105759Z",
+      "date": "2026-12-11",
+      "title": "Firecracker: Lightweight Virtualization for Serverless Applications | USENIX",
+      "bytes": 37310
+    },
+    "method": "GET",
+    "snapshot_sha256": "25dba2e68779b1e43aac9ae6a3c0e362da951592d70520c4b5ecb148230ab077"
+  },
+  {
+    "id": "firecracker-paper",
+    "title": "Firecracker: Lightweight Virtualization for Serverless Applications",
+    "same_authors_as": "firecracker",
+    "year": 2020,
+    "literal_excerpts": [
+      "memory overhead of less than 5MB per container, boots to application code in less than 125ms"
+    ],
+    "checks": [
+      "PDF introduction: minimal Linux guest configuration; these are historical system results, not Locus measurements.",
+      "Section 4.1 describes MicroManager's pre-booted pool; section 5.2 measures memory overhead."
+    ],
+    "http_get": {
+      "id": "firecracker-paper",
+      "url": "https://files.usenix.org/s3fs-public/cdn/nsdi20-paper-agache.pdf",
+      "status": 200,
+      "date": "2026-12-11",
+      "fetched_at": "2026-12-11T07:46:25.504939Z",
+      "sha256": "05EB1DC65D9F17409EC9A293F420125C4350BF953271C9D20590B3A21900C820"
+    },
+    "method": "GET",
+    "snapshot_sha256": "05eb1dc65d9f17409ec9a293f420125c4350bf953271c9d20590b3a21900c820"
+  },
+  {
+    "id": "wasm",
+    "title": "Bringing the Web up to Speed with WebAssembly",
+    "authors": [
+      "Andreas Haas",
+      "Andreas Rossberg",
+      "Derek L. Schuff",
+      "Ben L. Titzer",
+      "Michael Holman",
+      "Dan Gohman",
+      "Luke Wagner",
+      "Alon Zakai",
+      "JF Bastien"
+    ],
+    "venue": "ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)",
+    "year": 2017,
+    "literal_excerpts": [
+      "low to no-overhead safe execution"
+    ],
+    "checks": [
+      "Google metadata page confirms title and year; authoritative full names and ordering were corrected using the separately fetched original PDF page 1.",
+      "Abstract supports formal semantics and validation; no universal Python speed claim."
+    ],
+    "http_get": {
+      "id": "wasm",
+      "url": "https://research.google/pubs/bringing-the-web-up-to-speed-with-webassembly/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:31.0453572Z",
+      "date": "2026-12-11",
+      "title": "Bringing the Web up to Speed with WebAssembly",
+      "sha256": "7933E1A387D433C5E0A62D2D90DB15BA22C95CD5E0CE9C35FB29FFE87923297C",
+      "bytes": 146899
+    },
+    "method": "GET",
+    "snapshot_sha256": "7933e1a387d433c5e0a62d2d90db15ba22c95cd5e0ce9c35fb29ffe87923297c",
+    "metadata_page_authors": [
+      "Alon Zakai",
+      "Andreas Haas",
+      "Andreas Rossberg",
+      "Ben Titzer",
+      "Dan Gohman",
+      "Derek Schuff",
+      "JF Bastien",
+      "Luke Wagner",
+      "Michael Holman"
+    ],
+    "authors_basis": "Original paper first page, wasm-paper-pdf; metadata-page ordering is not used for the citation."
+  },
+  {
+    "id": "pyodide",
+    "title": "Pyodide: Bringing the scientific Python stack to the browser",
+    "authors": [
+      "Michael Droettboom"
+    ],
+    "venue": "Mozilla Hacks",
+    "publication_date": "2019-04-16",
+    "literal_excerpts": [
+      "interactive visualizations don’t have to communicate over a network to reprocess and redisplay their data"
+    ],
+    "checks": [
+      "Visible byline Michael Droettboom and posted April 16, 2019.",
+      "Article describes CPython compiled through Emscripten and scientific packages in-browser; local visualization avoids remote-kernel network latency.",
+      "Historical Python benchmarks vary by workload; the document makes no universal near-native Python speed claim."
+    ],
+    "http_get": {
+      "id": "pyodide",
+      "url": "https://hacks.mozilla.org/2019/04/pyodide-bringing-the-scientific-python-stack-to-the-browser/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:43:15.0260453Z",
+      "date": "2026-12-11",
+      "title": "Pyodide: Bringing the scientific Python stack to the browser - Mozilla Hacks - the Web developer blog",
+      "bytes": 71521
+    },
+    "method": "GET",
+    "snapshot_sha256": "1cb53a5737e9399b0b01dc710be48e3ab103c5be88bb1307413b347f42846d14"
+  },
+  {
+    "id": "workers-wasm",
+    "title": "WebAssembly on Cloudflare Workers",
+    "authors": [
+      "Kenton Varda"
+    ],
+    "venue": "Cloudflare Blog",
+    "publication_date": "2018-10-01",
+    "literal_excerpts": [
+      "WASM code is securely sandboxed, just like JavaScript."
+    ],
+    "checks": [
+      "Visible byline Kenton Varda and October 1, 2018.",
+      "Browser compilation-target reuse and Wasm execution on Workers are described; this is portable Wasm deployment evidence, not a client-offload cost benchmark."
+    ],
+    "http_get": {
+      "id": "workers-wasm",
+      "url": "https://blog.cloudflare.com/webassembly-on-cloudflare-workers/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:43:16.483082Z",
+      "date": "2026-12-11",
+      "title": "WebAssembly on Cloudflare Workers | Cloudflare Blog",
+      "bytes": 289840
+    },
+    "method": "GET",
+    "snapshot_sha256": "c0da8d45acf92d0e528687d19839af5bb5b9850792d6eacac003b8da4d75bade"
+  },
+  {
+    "id": "e2b",
+    "title": "Pricing | E2B — The AI Agent Cloud",
+    "publisher": "E2B",
+    "authors": [],
+    "literal_excerpts": [
+      "1 Hobby / Pro $0.000014/s",
+      "1 Hobby / Pro $0.0000045/s"
+    ],
+    "verified_fields": {
+      "vcpu_second_usd": "0.000014",
+      "gib_second_usd": "0.0000045",
+      "pro_month_usd": "150",
+      "one_time_credit_usd_not_deducted": "100",
+      "public_pro_concurrency_ceiling": "1100"
+    },
+    "checks": [
+      "Rates occur in vCPU and Memory (GiB) pricing-guide rows.",
+      "Running sandboxes are charged per second; selected model shape is 1 vCPU and 1 GiB.",
+      "Public page lists plan/concurrency fees and default resources separately.",
+      "Public rate table is not split by region. One-time $100 credit is not deducted. The 1,000,000-free-DAU high case averages 6,944.44 concurrent sandboxes, above public Pro capacity; the usage figure is a list-rate extrapolation."
+    ],
+    "http_get": {
+      "id": "e2b",
+      "url": "https://e2b.dev/pricing",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:31.7293289Z",
+      "date": "2026-12-11",
+      "title": "Pricing | E2B — The AI Agent Cloud",
+      "sha256": "FA906FF6C255E9A4CE1553B5E0FD9AB07D92F8BF4E61D8AE4ABA812C986909FC",
+      "bytes": 240181
+    },
+    "method": "GET",
+    "snapshot_sha256": "fa906ff6c255e9a4ce1553b5e0fd9ab07d92f8bf4e61d8ae4aba812c986909fc"
+  },
+  {
+    "id": "modal",
+    "title": "Pricing: Pay per second for GPUs and CPUs | Modal",
+    "publisher": "Modal",
+    "authors": [],
+    "literal_excerpts": [
+      "Sandboxes are billed at non-preemptible rates of 3x list price.",
+      "max(request, usage)"
+    ],
+    "verified_fields": {
+      "sandbox_physical_core_second_usd": "0.00003942",
+      "sandbox_gib_second_usd": "0.00000667",
+      "minimum_physical_cores": "0.125",
+      "minimum_mib": "128",
+      "physical_core_vcpu_equivalent": "2",
+      "starter_month_usd": "0",
+      "team_month_usd": "250",
+      "starter_monthly_credit_usd_not_deducted": "30",
+      "team_monthly_credit_usd_not_deducted": "100"
+    },
+    "checks": [
+      "Use the Sandbox non-preemptible section, not the cheaper default Function prices.",
+      "FAQ says to estimate average cores/GiB and use max(request, usage).",
+      "Model uses 0.5 physical core active, minimum 0.125 idle, mean resident memory 1 GiB throughout; peak resources are not reserved.",
+      "No specified container region in base model. Explicit broad/narrow region multipliers are independently verified by modal-region."
+    ],
+    "http_get": {
+      "id": "modal",
+      "url": "https://modal.com/pricing",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:33.9003326Z",
+      "date": "2026-12-11",
+      "title": "Pricing: Pay per second for GPUs and CPUs | Modal",
+      "sha256": "B7027E547CA4B6143FFD141C2E36A78E6119DF8472DC8E14627006B409A13F30",
+      "bytes": 418505
+    },
+    "method": "GET",
+    "snapshot_sha256": "b7027e547ca4b6143ffd141c2e36a78e6119df8472dc8e14627006b409a13f30"
+  },
+  {
+    "id": "fargate",
+    "title": "AWS Fargate Pricing",
+    "publisher": "Amazon Web Services",
+    "authors": [],
+    "literal_excerpts": [
+      "CPU cost: $0.000011244 per vCPU second",
+      "memory cost: $0.000001235 per GB per second",
+      "1-minute minimum"
+    ],
+    "verified_fields": {
+      "linux_x86_us_east_n_virginia_vcpu_second_usd": "0.000011244",
+      "memory_gb_second_usd": "0.000001235",
+      "gb_bytes": "1073741824",
+      "linux_minimum_seconds": "60",
+      "included_ephemeral_gb": "20"
+    },
+    "checks": [
+      "Pricing Example 1 explicitly names Linux/X86 and US East (N. Virginia).",
+      "Duration starts at image download, rounded up to whole seconds with one-minute Linux minimum.",
+      "Example 1 uses 1 vCPU and 2 GB memory; model omits chargeable extra ephemeral storage."
+    ],
+    "http_get": {
+      "id": "fargate",
+      "url": "https://aws.amazon.com/fargate/pricing/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:35.061518Z",
+      "date": "2026-12-11",
+      "title": "AWS Fargate Pricing ",
+      "sha256": "4C0BD2D39F2FEE579AD66A139E28BA4113E95245B9C96BF7A937DE88BC6FF9E4",
+      "bytes": 374841
+    },
+    "method": "GET",
+    "snapshot_sha256": "4c0bd2d39f2fee579ad66a139e28ba4113e95245b9c96bf7a937de88bc6ff9e4"
+  },
+  {
+    "id": "cf-containers",
+    "title": "Pricing · Cloudflare Containers docs",
+    "publisher": "Cloudflare",
+    "authors": [],
+    "literal_excerpts": [
+      "Memory and disk usage are based on the provisioned resources",
+      "CPU usage is based on active usage only."
+    ],
+    "verified_fields": {
+      "active_vcpu_second_usd": "0.000020",
+      "provisioned_gib_second_usd": "0.0000025",
+      "provisioned_disk_gb_second_usd": "0.00000007",
+      "quantum_ms": "10",
+      "standard_2_vcpu": "1",
+      "standard_2_gib": "6",
+      "standard_2_disk_gb": "12",
+      "included_gib_hours": "25",
+      "included_vcpu_minutes": "375",
+      "included_disk_gb_hours": "200",
+      "paid_account_month_usd": "5"
+    },
+    "checks": [
+      "Rates and instance-type table verified; standard-2 is used rather than an invented 1-vCPU/1-GiB shape.",
+      "Model CPU is 1 vCPU active, 0 idle; provisioned memory/disk persist through keepalive.",
+      "Worker and Durable Object usage are billed separately; main table is gross container resource subtotal before allowances."
+    ],
+    "http_get": {
+      "id": "cf-containers",
+      "url": "https://developers.cloudflare.com/containers/pricing/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:36.3206456Z",
+      "date": "2026-12-11",
+      "title": "Pricing · Cloudflare Containers docs",
+      "sha256": "C31B896C3CD6B5A23724ACCBDAD2FB475A153D5332D6736D19B8EA1C3E6FEC74",
+      "bytes": 108557
+    },
+    "method": "GET",
+    "snapshot_sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74"
+  },
+  {
+    "id": "cf-workers-pricing",
+    "title": "Pricing · Cloudflare Workers docs",
+    "publisher": "Cloudflare",
+    "authors": [],
+    "literal_excerpts": [
+      "10 million included per month +$0.30 per additional million",
+      "30 million CPU milliseconds included per month"
+    ],
+    "verified_fields": {
+      "paid_account_month_usd": "5",
+      "included_requests": "10000000",
+      "usd_per_additional_million_requests": "0.30",
+      "included_cpu_ms": "30000000",
+      "usd_per_additional_million_cpu_ms": "0.02"
+    },
+    "checks": [
+      "Workers Standard pricing table and Pages Functions billing note verified.",
+      "One dynamic request per action and 5 CPU-ms/request are model assumptions, not observed Locus metrics.",
+      "The illustrative plain-Worker relay has no paid Durable Object usage."
+    ],
+    "http_get": {
+      "id": "cf-workers-pricing",
+      "url": "https://developers.cloudflare.com/workers/platform/pricing/",
+      "status": 200,
+      "fetched_at": "2026-12-11T07:44:37.4287428Z",
+      "date": "2026-12-11",
+      "title": "Pricing · Cloudflare Workers docs",
+      "sha256": "716D6E4E5D9A92204957180D95AA08A390B72C40576785ED0F97136546FD49E4",
+      "bytes": 282187
+    },
+    "method": "GET",
+    "snapshot_sha256": "716d6e4e5d9a92204957180d95aa08a390b72c40576785ed0f97136546fd49e4"
+  },
+  {
+    "id": "wasm-paper-page",
+    "title": "Bringing the Web up to Speed with WebAssembly",
+    "authors": [
+      "Andreas Haas",
+      "Andreas Rossberg",
+      "Derek L. Schuff",
+      "Ben L. Titzer",
+      "Michael Holman",
+      "Dan Gohman",
+      "Luke Wagner",
+      "Alon Zakai",
+      "JF Bastien"
+    ],
+    "venue": "ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)",
+    "year": 2017,
+    "literal_excerpts": [],
+    "checks": [
+      "GitHub source-repository PDF page returned HTTP 200. Full paper title/byline are verified against the separately fetched raw PDF first page, not GitHub chrome."
+    ],
+    "http_get": {
+      "id": "wasm-paper-page",
+      "method": "GET",
+      "requested_url": "https://github.com/WebAssembly/spec/blob/main/papers/pldi2017.pdf",
+      "url": "https://github.com/WebAssembly/spec/blob/main/papers/pldi2017.pdf",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://github.com/WebAssembly/spec/blob/main/papers/pldi2017.pdf",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:31.5249412Z",
+      "date": "2026-12-11",
+      "title": "spec/papers/pldi2017.pdf at main · WebAssembly/spec · GitHub",
+      "snapshot_file": ".econ-local-raw/wasm-paper-page.html",
+      "sha256": "75779df0811f4a846943e7f94cfa6f635597c7c2160266e06711da49730fcacb",
+      "bytes": 167959
+    },
+    "method": "GET",
+    "snapshot_sha256": "75779df0811f4a846943e7f94cfa6f635597c7c2160266e06711da49730fcacb"
+  },
+  {
+    "id": "wasm-paper-pdf",
+    "title": "Bringing the Web up to Speed with WebAssembly",
+    "authors": [
+      "Andreas Haas",
+      "Andreas Rossberg",
+      "Derek L. Schuff",
+      "Ben L. Titzer",
+      "Michael Holman",
+      "Dan Gohman",
+      "Luke Wagner",
+      "Alon Zakai",
+      "JF Bastien"
+    ],
+    "venue": "ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)",
+    "year": 2017,
+    "literal_excerpts": [
+      "safe low to no-overhead execution"
+    ],
+    "checks": [
+      "Original PDF page 1 gives the nine authors in the recorded order, including Derek L. Schuff and Ben L. Titzer.",
+      "Footer gives PLDI 17, June 19-24, 2017, Barcelona, Spain."
+    ],
+    "http_get": {
+      "id": "wasm-paper-pdf",
+      "method": "GET",
+      "requested_url": "https://raw.githubusercontent.com/WebAssembly/spec/main/papers/pldi2017.pdf",
+      "url": "https://raw.githubusercontent.com/WebAssembly/spec/main/papers/pldi2017.pdf",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://raw.githubusercontent.com/WebAssembly/spec/main/papers/pldi2017.pdf",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:37.3295825Z",
+      "date": "2026-12-11",
+      "title": "",
+      "snapshot_file": ".econ-local-raw/wasm-paper-pdf.pdf",
+      "sha256": "622cc5863c002b338c6616e6b013cbe7fd6cf07063fb73073e5499ce084e8ce9",
+      "bytes": 2501487
+    },
+    "method": "GET",
+    "snapshot_sha256": "622cc5863c002b338c6616e6b013cbe7fd6cf07063fb73073e5499ce084e8ce9",
+    "page1_metadata": {
+      "title": "Bringing the Web up to Speed with WebAssembly",
+      "authors_in_page1_order": [
+        "Andreas Haas",
+        "Andreas Rossberg",
+        "Derek L. Schuff",
+        "Ben L. Titzer",
+        "Michael Holman",
+        "Dan Gohman",
+        "Luke Wagner",
+        "Alon Zakai",
+        "JF Bastien"
+      ],
+      "venue": "PLDI 2017",
+      "page": 1,
+      "pdf_sha256": "622cc5863c002b338c6616e6b013cbe7fd6cf07063fb73073e5499ce084e8ce9",
+      "exact_author_order_verified": true
+    }
+  },
+  {
+    "id": "modal-region",
+    "title": "Region selection",
+    "publisher": "Modal",
+    "authors": [],
+    "literal_excerpts": [
+      "Broad (e.g. us ) 1.15x Narrow (e.g. us-west ) 1.75x"
+    ],
+    "verified_fields": {
+      "unspecified_container_region_model_multiplier": "1",
+      "broad_region_multiplier": "1.15",
+      "narrow_region_multiplier": "1.75"
+    },
+    "checks": [
+      "Heading Pricing applies the multiplier to any Function or Sandbox with a container region defined. The base table leaves region unspecified."
+    ],
+    "http_get": {
+      "id": "modal-region",
+      "method": "GET",
+      "requested_url": "https://modal.com/docs/guide/region-selection",
+      "url": "https://modal.com/docs/guide/region-selection",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://modal.com/docs/guide/region-selection",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:39.2341008Z",
+      "date": "2026-12-11",
+      "title": "Region selection | Modal Docs",
+      "snapshot_file": ".econ-local-raw/modal-region.html",
+      "sha256": "7153768e4f94c295fa3a04ecfdd4db902b711fb483f9073b8d2b4f87506deca7",
+      "bytes": 71791
+    },
+    "method": "GET",
+    "snapshot_sha256": "7153768e4f94c295fa3a04ecfdd4db902b711fb483f9073b8d2b4f87506deca7"
+  },
+  {
+    "id": "cf-containers-redirect-review",
+    "title": "Pricing · Cloudflare Containers docs",
+    "publisher": "Cloudflare",
+    "authors": [],
+    "literal_excerpts": [],
+    "checks": [
+      "Original /containers/pricing/ request returns 301 with Location /containers/platform/pricing/, which returns HTTP 200. Each hop and final snapshot hash are recorded without replacing the earlier request receipt."
+    ],
+    "http_get": {
+      "id": "cf-containers-redirect-review",
+      "method": "GET",
+      "requested_url": "https://developers.cloudflare.com/containers/pricing/",
+      "url": "https://developers.cloudflare.com/containers/platform/pricing/",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://developers.cloudflare.com/containers/pricing/",
+          "location": "/containers/platform/pricing/",
+          "status": 301
+        },
+        {
+          "url": "https://developers.cloudflare.com/containers/platform/pricing/",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:40.3303728Z",
+      "date": "2026-12-11",
+      "title": "Pricing · Cloudflare Containers docs",
+      "snapshot_file": ".econ-local-raw/cf-containers-redirect-review.html",
+      "sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74",
+      "bytes": 108557
+    },
+    "method": "GET",
+    "snapshot_sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74"
+  },
+  {
+    "id": "cf-containers-platform",
+    "title": "Pricing · Cloudflare Containers docs",
+    "publisher": "Cloudflare",
+    "authors": [],
+    "literal_excerpts": [],
+    "checks": [
+      "Canonical pricing URL returned HTTP 200 directly; byte snapshot SHA-256 matches the prior content snapshot. Existing verified prices and standard-2 shape are unchanged."
+    ],
+    "http_get": {
+      "id": "cf-containers-platform",
+      "method": "GET",
+      "requested_url": "https://developers.cloudflare.com/containers/platform/pricing/",
+      "url": "https://developers.cloudflare.com/containers/platform/pricing/",
+      "status": 200,
+      "redirect_chain": [
+        {
+          "url": "https://developers.cloudflare.com/containers/platform/pricing/",
+          "location": null,
+          "status": 200
+        }
+      ],
+      "fetched_at": "2026-12-11T08:13:40.5546279Z",
+      "date": "2026-12-11",
+      "title": "Pricing · Cloudflare Containers docs",
+      "snapshot_file": ".econ-local-raw/cf-containers-platform.html",
+      "sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74",
+      "bytes": 108557
+    },
+    "method": "GET",
+    "snapshot_sha256": "c31b896c3cd6b5a23724accbdad2fb475a153d5332d6736d19b8ea1c3e6fec74"
+  },
+  {
+    "id": "horcrux",
+    "title": "Horcrux: Automatic JavaScript Parallelism for Resource-Efficient Web Computation",
+    "authors": [
+      "Shaghayegh Mardani",
+      "Ayush Goel",
+      "Ronny Ko",
+      "Harsha V. Madhyastha",
+      "Ravi Netravali"
+    ],
+    "venue": "15th USENIX Symposium on Operating Systems Design and Implementation (OSDI 21)",
+    "year": 2021,
+    "literal_excerpts": [
+      "reduces median browser computation delays by 31-44% and page load times by 18-37%."
+    ],
+    "checks": [
+      "Visible byline and BibTeX establish title, all five authors, venue and year.",
+      "The abstract aggregates load-time improvement as 18-37%; it does not establish that entire range for the individual Page Load Time metric. The separately fetched original paper, section 6/6.2, is authoritative for the metric split.",
+      "Cold-cache median computation-delay reductions are 31-44%; Page Load Time improves 18-29%; Speed Index improves 24-37%. These are client-parallelization results, not Locus or cloud-cost benchmarks."
+    ],
+    "http_get": {
+      "id": "horcrux",
+      "method": "GET",
+      "requested_url": "https://www.usenix.org/conference/osdi21/presentation/mardani",
+      "url": "https://www.usenix.org/conference/osdi21/presentation/mardani",
+      "status": 200,
+      "date": "2026-12-11",
+      "fetched_at": "2026-12-11T12:37:26.4490724Z",
+      "title": "Horcrux: Automatic JavaScript Parallelism for Resource-Efficient Web Computation | USENIX",
+      "sha256": "d23648d9aa0542bfcc6a555511515e0de3ca24483c84990ebe27c8c72759b215",
+      "snapshot_file": ".econ-local-raw/horcrux.html"
+    },
+    "method": "GET",
+    "snapshot_sha256": "d23648d9aa0542bfcc6a555511515e0de3ca24483c84990ebe27c8c72759b215"
+  },
+  {
+    "id": "horcrux-paper",
+    "title": "Horcrux: Automatic JavaScript Parallelism for Resource-Efficient Web Computation",
+    "authors": [
+      "Shaghayegh Mardani",
+      "Ayush Goel",
+      "Ronny Ko",
+      "Harsha V. Madhyastha",
+      "Ravi Netravali"
+    ],
+    "venue": "15th USENIX Symposium on Operating Systems Design and Implementation (OSDI 21)",
+    "year": 2021,
+    "literal_excerpts": [
+      "page load time and Speed Index improvements of 18-29% and 24-37%"
+    ],
+    "verified_fields": {
+      "evaluation": "section 6/6.2, cold browser caches",
+      "median_browser_computation_delay_reduction_percent": "31-44",
+      "median_page_load_time_improvement_percent": "18-29",
+      "median_speed_index_improvement_percent": "24-37",
+      "pages": "over 650",
+      "phones": 3,
+      "networks": [
+        "LTE",
+        "WiFi"
+      ]
+    },
+    "checks": [
+      "Original PDF title and full author list match the landing page.",
+      "Section 6 summary and 6.2 separate TCT, PLT and SI; Figures 7 and 8 are cold-cache results.",
+      "Abstract/conclusion use the combined 18-37% load-time range. The bilingual document now uses the body’s distinct PLT and SI ranges."
+    ],
+    "http_get": {
+      "id": "horcrux-paper",
+      "method": "GET",
+      "requested_url": "https://www.usenix.org/system/files/osdi21-mardani.pdf",
+      "url": "https://www.usenix.org/system/files/osdi21-mardani.pdf",
+      "status": 200,
+      "date": "2026-12-11",
+      "fetched_at": "2026-12-11T12:53:51.7971605Z",
+      "snapshot_file": ".econ-local-raw/horcrux-paper.pdf",
+      "sha256": "d9edfeb3bc0f1e9e048342a602d61cd945513a9b37fdd9ca5780429e5d821770",
+      "bytes": 854315
+    },
+    "method": "GET",
+    "snapshot_sha256": "d9edfeb3bc0f1e9e048342a602d61cd945513a9b37fdd9ca5780429e5d821770"
+  }
+]

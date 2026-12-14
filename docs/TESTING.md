@@ -6,7 +6,11 @@ Locus tests contracts, not just happy paths.
 
 `npm test` covers fast Node/unit contracts.
 
-`npm run test:e2e` uses real Chrome where the browser is part of the claim: OPFS/File System Access semantics, CSP inheritance, Workers, Pyodide, UI approvals, image materialization, and request-counter network oracles.
+Product has no `test:e2e` npm script. After `npm ci` and `npm run build`, ordinary functional UI and responsive checks use `node tests/run-browser-gates.cjs e2e-ui.cjs e2e-responsive.cjs` with Chrome/Chromium installed. The runner builds and serves the packaged app; When overriding `BROWSER_GATE_PORT`, also set `E2E_APP_URL` to the matching `http://127.0.0.1:<port>/?e2e=1`; these suites otherwise keep their default port 4173.
+
+Other existing browser contracts are registered in `tests/helpers/browser-gate-suites.cjs`. Security evidence should cite the covered defensive assertions and retained results; this economics documentation update does not run or describe attack probes.
+
+The standalone controlled streaming fixture is `node tests/e2e-streaming.cjs` after building. It requires Chrome, Miniflare resolvable through `NODE_PATH` or `MINIFLARE_PATH` (the fixture header records version 4.20251125.0), and OpenSSL on `PATH` or through `OPENSSL`. These are environment prerequisites, not declared Product dependencies. The fixture creates a local HTTPS upstream and trusts only its generated fixture CA. A fixture result is distinct from the archived real-model SSE session.
 
 REAL-WORLD-50 provides deterministic trajectory verification for ordinary agent work.
 

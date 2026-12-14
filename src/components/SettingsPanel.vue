@@ -57,7 +57,7 @@
               <div class="field">
                 <label for="set-max-tokens">Max output tokens <span class="hint-inline">optional</span></label>
                 <input id="set-max-tokens" v-model.number="store.settings.maxTokens" type="number" min="1" step="1" inputmode="numeric" placeholder="Model default">
-                <div class="hint">Leave blank to use the model's native output limit; Anthropic uses a safe default when blank. Selecting a preset with a different endpoint, protocol, or model clears a manual cap. 留空由模型按原生上限输出；Anthropic 协议留空自动使用安全默认值。选择端点、协议或模型身份不同的预设会清除手动上限。</div>
+                <div class="hint">Leave blank to use the model's output limit. Anthropic uses a safe default when this field is blank. Changing the preset's endpoint, protocol, or model clears a manual limit.</div>
               </div>
               <div class="field">
                 <label for="set-max-tool-calls">Tool call limit per task</label>
@@ -67,9 +67,9 @@
               <div class="field check-field">
                 <label class="check-row">
                   <input v-model="store.settings.limitRenewals" data-testid="set-limit-renewals" type="checkbox">
-                  限制续期次数（Limit budget renewals）
+                  Limit budget renewals
                 </label>
-                <div class="hint">开启后限制自动续期次数，每次续期 +64 轮；关闭则不限次数，由 20 轮连续报错熔断兜底。</div>
+                <div class="hint">Each automatic renewal adds 64 tool calls. With no renewal limit, the task still pauses after 20 consecutive tool errors.</div>
               </div>
               <div v-if="store.settings.limitRenewals" class="field">
                 <label for="set-max-renewals">Maximum renewals</label>

@@ -1,0 +1,143 @@
+{
+  "verifiedDate": "2026-12-11",
+  "billingScope": {
+    "cohorts": "100,000 and 1,000,000 free DAU",
+    "e2bRegion": "public rate table is not split by region",
+    "e2bOneTimeCreditUsdNotDeducted": 100,
+    "e2bPublicProConcurrencyCeiling": 1100,
+    "modalContainerRegion": "unspecified; base multiplier 1",
+    "modalExplicitRegionMultipliers": {
+      "broad": 1.15,
+      "narrow": 1.75
+    },
+    "modalMinimumReservation": {
+      "physicalCores": 0.125,
+      "memoryMiB": 128
+    },
+    "modalMonthlyCreditsUsdNotDeducted": {
+      "Starter": 30,
+      "Team": 100
+    },
+    "awsExample": "US East (N. Virginia), Linux/x86"
+  },
+  "scenarios": [
+    {
+      "name": "Low",
+      "tasksPerDay": 1,
+      "activeSeconds": 3,
+      "idleSeconds": 2
+    },
+    {
+      "name": "Medium",
+      "tasksPerDay": 3,
+      "activeSeconds": 10,
+      "idleSeconds": 20
+    },
+    {
+      "name": "High",
+      "tasksPerDay": 5,
+      "activeSeconds": 30,
+      "idleSeconds": 90
+    }
+  ],
+  "tariffs": {
+    "e2b": {
+      "vcpuSecond": 0.000014,
+      "gibSecond": 0.0000045
+    },
+    "modal": {
+      "physicalCoreSecond": 0.00003942,
+      "gibSecond": 0.00000667
+    },
+    "fargate": {
+      "vcpuSecond": 0.000011244,
+      "gibSecond": 0.000001235,
+      "minimumSeconds": 60
+    },
+    "cloudflare": {
+      "vcpuSecond": 0.00002,
+      "gibSecond": 0.0000025,
+      "gbDiskSecond": 7e-8
+    }
+  },
+  "rows": [
+    {
+      "dau": 100000,
+      "scenario": "Low",
+      "tasks": 3000000,
+      "sandboxSeconds": 15000000,
+      "averageLiveSandboxes": 5.787037037037037,
+      "e2b": 277.5,
+      "modal": 307.005,
+      "fargate": 2468.52,
+      "cloudflare": 417.6000000000001,
+      "locusSandbox": 0,
+      "locusIllustrativeEdge": 5
+    },
+    {
+      "dau": 100000,
+      "scenario": "Medium",
+      "tasks": 9000000,
+      "sandboxSeconds": 270000000,
+      "averageLiveSandboxes": 104.16666666666667,
+      "e2b": 4995,
+      "modal": 4461.75,
+      "fargate": 7405.5599999999995,
+      "cloudflare": 6076.8,
+      "locusSandbox": 0,
+      "locusIllustrativeEdge": 5.3
+    },
+    {
+      "dau": 100000,
+      "scenario": "High",
+      "tasks": 15000000,
+      "sandboxSeconds": 1800000000,
+      "averageLiveSandboxes": 694.4444444444445,
+      "e2b": 33300,
+      "modal": 27527.624999999996,
+      "fargate": 24685.2,
+      "cloudflare": 37512,
+      "locusSandbox": 0,
+      "locusIllustrativeEdge": 7.4
+    },
+    {
+      "dau": 1000000,
+      "scenario": "Low",
+      "tasks": 30000000,
+      "sandboxSeconds": 150000000,
+      "averageLiveSandboxes": 57.870370370370374,
+      "e2b": 2775,
+      "modal": 3070.05,
+      "fargate": 24685.2,
+      "cloudflare": 4176.000000000001,
+      "locusSandbox": 0,
+      "locusIllustrativeEdge": 13.4
+    },
+    {
+      "dau": 1000000,
+      "scenario": "Medium",
+      "tasks": 90000000,
+      "sandboxSeconds": 2700000000,
+      "averageLiveSandboxes": 1041.6666666666667,
+      "e2b": 49950,
+      "modal": 44617.5,
+      "fargate": 74055.59999999999,
+      "cloudflare": 60768.00000000001,
+      "locusSandbox": 0,
+      "locusIllustrativeEdge": 37.4
+    },
+    {
+      "dau": 1000000,
+      "scenario": "High",
+      "tasks": 150000000,
+      "sandboxSeconds": 18000000000,
+      "averageLiveSandboxes": 6944.444444444444,
+      "e2b": 333000,
+      "modal": 275276.25,
+      "fargate": 246852,
+      "cloudflare": 375120,
+      "locusSandbox": 0,
+      "locusIllustrativeEdge": 61.4
+    }
+  ]
+}

@@ -313,8 +313,8 @@ function locusMdWith(jsonText, body = 'Hello\n') {
     r6b === '# Title\n\n## Changelog\n- x\n- y\n', JSON.stringify(r6b));
   const b6c = '# Title\n\nplain body, no changelog yet\n';
   const r6c = LA.appendChangelogEntry(b6c, 'first entry');
-  check('LA6 creates 更改记录 when neither heading exists',
-    r6c === '# Title\n\nplain body, no changelog yet\n\n## 更改记录\n- first entry\n',
+  check('LA6 creates Changelog when neither heading exists',
+    r6c === '# Title\n\nplain body, no changelog yet\n\n## Changelog\n- first entry\n',
     JSON.stringify(r6c));
   check('LA6 original bodies are untouched',
     b6a === '# Title\n\n## 更改记录\n- a\n- b\n\nfooter text\n'

@@ -1,0 +1,30 @@
+{
+  "description": "Original Windows HTTP log bytes retained separately; the tracked publication copy normalizes CRLF to LF only. Receipt strings, statuses, dates and data are unchanged.",
+  "original": {
+    "file": ".econ-local-raw/editor-http-original-through-v2.jsonl",
+    "sha256": "2d771b7353c4a9e6a076bd89975a4581ac7194bed071ce832a4c49147715fcd8",
+    "bytes": 6363
+  },
+  "publication": {
+    "file": "docs/evidence/2026-12-11/editor-http.jsonl",
+    "sha256": "197cbe6517664082d796ab81d068d05138be27c463a5394d4cb2b8c46f8ce306",
+    "bytes": 6347
+  },
+  "original_and_publication_receipts_equal": true,
+  "additional_logs": [
+    {
+      "description": "Final Horcrux original-paper GET; original CRLF bytes retained, LF publication contains the same receipt.",
+      "original": {
+        "file": ".econ-local-raw/horcrux-paper-http-original.jsonl",
+        "sha256": "513edc7e1b0f96282abab7872388b8439c1b04d73922e507325160ed4bc8869f",
+        "bytes": 395
+      },
+      "publication": {
+        "file": "docs/evidence/2026-12-11/horcrux-paper-http.jsonl",
+        "sha256": "fbe4540fe3eeaa1cd6f8e3035ca72a34983d68fd44600e0d99c4a96c83cce9ae",
+        "bytes": 394
+      },
+      "original_and_publication_receipts_equal": true
+    }
+  ]
+}
